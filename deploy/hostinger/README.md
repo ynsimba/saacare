@@ -31,7 +31,7 @@ Câblage de www (fait une fois, hors hPanel) :
 - `~/saacare-www-env.cjs` (chargé via `NODE_OPTIONS=--require`) : charge le `.env` ci-dessus,
   que l’hébergeur n’injecte que dans le vhost app.saacare.com.
 - `public_html/api/.htaccess` : l’ancienne API Laravel ne répond plus que sur api.saacare.com.
-- Ancien site React rangé dans `public_html/_ancien-site/` (accès refusé).
+- Ancien site React supprimé du serveur (source dans l’historique git, commit `cc95fe2`).
 - app.saacare.com redirige vers www (règle `has: host` dans `web/next.config.mjs`, sauf `/api`).
 
 ## 1. Base de données (Neon)
