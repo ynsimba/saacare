@@ -1,35 +1,25 @@
 {
-  "name": "saacare-platform",
+  "name": "saacare",
   "private": true,
-  "version": "1.0.0",
-  "type": "module",
-  "description": "SaaCare — plateforme de mise en relation avec des professionnels de confiance à domicile (RDC).",
+  "version": "2.0.0",
+  "description": "SaaCare — plateforme de mise en relation avec des professionnels de confiance à domicile (RDC). Next.js + Postgres (Neon) + Capacitor.",
+  "workspaces": [
+    "web",
+    "mobile"
+  ],
   "scripts": {
-    "dev": "vite",
-    "dev:api": "cd backend && php artisan serve --host=127.0.0.1 --port=8001",
-    "dev:api:artisan": "cd backend && php artisan serve --host=127.0.0.1 --port=8001",
-    "dev:all": "concurrently -k -n web,api -c teal,coral \"npm run dev\" \"npm run dev:api\"",
-    "build": "vite build",
-    "preview": "vite preview",
-    "db:migrate": "cd backend && php artisan migrate",
-    "db:seed": "cd backend && php artisan db:seed"
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "start": "npm run start -w web",
+    "db:migrate": "npm run db:migrate -w web",
+    "db:deploy": "npm run db:deploy -w web",
+    "db:seed": "npm run db:seed -w web",
+    "mobile:dev": "npm run dev -w mobile",
+    "mobile:build": "npm run build -w mobile",
+    "mobile:sync": "npm run cap:sync -w mobile"
   },
   "dependencies": {
-    "@fontsource/montserrat": "^5.3.0",
-    "@fontsource/poppins": "^5.3.0",
-    "@fontsource/urbanist": "^5.3.0",
-    "lucide-react": "^1.30.0",
-    "motion": "^13.0.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "react-helmet-async": "^3.0.0",
-    "react-router-dom": "^7.18.2"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.0.5",
-    "concurrently": "^9.2.4",
-    "tailwindcss": "^4.3.3",
-    "vite": "^8.2.1"
+    "@neon/config": "^1.14.16",
+    "@neon/env": "^2.1.19"
   }
 }

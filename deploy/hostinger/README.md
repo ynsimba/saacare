@@ -1,29 +1,78 @@
-# Déploiement Hostinger — www.saacare.com + api.saacare.com
+# Déploiement Hostinger (Node.js) — www.saacare.com
 
-## Architecture
+Le site public, les espaces client / prestataire, le back-office **et** l’API
+sont une seule application Next.js (dossier `web/`). Elle tourne comme
+application **Node.js** (offres Hostinger Business / Cloud ou VPS). La base est
+**Lakebase Postgres sur Neon** (projet lié dans `.neon`, branche `production`).
 
 | URL | Rôle |
 |-----|------|
-| https://www.saacare.com/* | PWA React (`public_html/`) |
-| https://saacare.com/* | Redirige → `www.saacare.com` |
-| https://api.saacare.com/* | API Laravel (`public_html/api/backend/public`) |
-| https://app.saacare.com/* | Redirige → `www.saacare.com` (ancien sous-domaine) |
+| https://www.saacare.com/* | Application Next.js (site + espaces + back-office) |
+| https://www.saacare.com/api/* | API (utilisée aussi par l’app mobile) |
+| https://saacare.com/*, https://app.saacare.com/* | Redirection 301 → www (voir `app-redirect.htaccess`) |
 
-## API
+## Procédure actuelle (hébergement mutualisé Hostinger)
 
-```env
-APP_URL=https://api.saacare.com
-FRONTEND_URL=https://www.saacare.com
-SANCTUM_STATEFUL_DOMAINS=www.saacare.com,saacare.com
+L’application Node.js hPanel est rattachée à **app.saacare.com** (hPanel refuse un domaine
+principal qui a des sous-domaines) ; **www.saacare.com** sert la même application.
+
+1. `bash deploy/hostinger/build-package.sh` : compile en local (le mutualisé ne peut pas
+   compiler Next.js) et produit `deploy/hostinger/saacare-web.zip` (< 10 Mo).
+2. hPanel › Sites web › app.saacare.com › Déploiements › Redéployer › *Importer de nouveaux
+   fichiers* › le zip › *Enregistrer et redéployer*. Hostinger ne fait que `npm install` +
+   `prisma generate` et publie `.next/standalone`.
+3. Variables d’environnement : dans le même écran (hPanel les écrit dans
+   `~/domains/app.saacare.com/hbuilds/config/.env`).
+
+Câblage de www (fait une fois, hors hPanel) :
+
+- `~/domains/saacare.com/public_html/.htaccess` : directives Passenger vers
+  `~/domains/app.saacare.com/hbuilds/current/nodejs` (+ redirections HTTPS et saacare.com → www).
+- `~/saacare-www-env.cjs` (chargé via `NODE_OPTIONS=--require`) : charge le `.env` ci-dessus,
+  que l’hébergeur n’injecte que dans le vhost app.saacare.com.
+- `public_html/api/.htaccess` : l’ancienne API Laravel ne répond plus que sur api.saacare.com.
+- Ancien site React rangé dans `public_html/_ancien-site/` (accès refusé).
+- app.saacare.com redirige vers www (règle `has: host` dans `web/next.config.mjs`, sauf `/api`).
+
+## 1. Base de données (Neon)
+
+Récupérez les deux URL de la branche `production` (`neon env pull`, ou console Neon →
+*Connect*) :
+
+- `DATABASE_URL` : URL **poolée** (hôte `-pooler`) — à donner à l'application ;
+- `DATABASE_URL_UNPOOLED` : URL **directe** — pour les migrations.
+
+```bash
+cd web
+DATABASE_URL_UNPOOLED="postgresql://…" npx prisma migrate deploy
 ```
 
-## PWA
+## 2. Construire
 
-```env
-VITE_API_BASE=https://api.saacare.com
+```bash
+npm ci
+npm run build                # prisma generate + next build (sortie « standalone »)
+cp -r web/public web/.next/standalone/web/public
+cp -r web/.next/static web/.next/standalone/web/.next/static
 ```
 
-`npm run build` → uploader le contenu de `dist/` dans **`public_html/`** (racine),
-**sans supprimer** les dossiers `api/` et `app/`.
+Le dossier `web/.next/standalone/` est autonome (il contient ses `node_modules`).
 
-Le `.htaccess` SPA ignore `/api` et `/app`.
+## 3. Mettre en ligne
+
+hPanel → *Sites web → Node.js* (ou VPS avec PM2) :
+
+- Dossier de l’application : le contenu de `web/.next/standalone/`
+- Fichier de démarrage : `web/server.js`
+- Version de Node : 22 ou plus
+- Variables d’environnement : celles de `web/.env.example`, notamment
+  `DATABASE_URL` (poolée), `DATABASE_URL_UNPOOLED`, `APP_URL=https://www.saacare.com`,
+  `CORS_ORIGINS=capacitor://localhost,https://localhost`, `SMTP_*`.
+
+Sur VPS : `PORT=3000 node web/server.js` derrière Nginx, ou
+`pm2 start web/server.js --name saacare`.
+
+## 4. Application mobile
+
+Construisez l’app avec `NEXT_PUBLIC_API_BASE=https://www.saacare.com`
+(voir `mobile/README.md`).

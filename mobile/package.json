@@ -1,0 +1,37 @@
+{
+  "name": "saacare-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Application mobile SaaCare (clients et prestataires) — Next.js en export statique, empaqueté avec Capacitor.",
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "build": "next build",
+    "cap:sync": "next build && cap sync",
+    "cap:android": "cap open android",
+    "cap:ios": "cap open ios",
+    "android": "next build && cap sync android && cap run android",
+    "ios": "next build && cap sync ios && cap run ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capacitor/preferences": "^9.0.0",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.0",
+    "@capacitor/status-bar": "^9.0.0",
+    "@fontsource/urbanist": "^5.3.0",
+    "lucide-react": "^1.87.0",
+    "next": "^16.5.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

@@ -1,0 +1,242 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useInView } from "motion/react";
+import { RefreshCcw } from "lucide-react";
+import SectionHeading from "../ui/SectionHeading";
+import ProcessIcon from "../ui/ProcessIcon";
+import StepVisual from "./StepVisual";
+import Button from "../ui/Button";
+import Reveal from "../ui/Reveal";
+import Section3D from "../ui/Section3D";
+import { processSteps } from "../../data/content";
+import { EASE, useIsReducedMotion } from "../../lib/motion";
+
+const AUTOPLAY_MS = 6000;
+
+/**
+ * Parcours client présenté comme un « showcase » interactif :
+ * une colonne d'étapes (cliquables, avec lecture automatique) et un aperçu
+ * animé de l'interface correspondant à l'étape sélectionnée.
+ */
+export default function HowItWorks({ compact = false }) {
+  const sectionRef = useRef(null);
+  const reduced = useIsReducedMotion();
+  const inView = useInView(sectionRef, { once: false, margin: "-25% 0px -25% 0px" });
+
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const total = processSteps.length;
+
+  const select = useCallback((index) => {
+    setActive(index);
+    setPaused(true);
+  }, []);
+
+  // Lecture automatique tant que la section est visible et qu'aucune étape
+  // n'a été choisie manuellement.
+  useEffect(() => {
+    if (reduced || paused || !inView) return undefined;
+    const id = window.setTimeout(() => setActive((current) => (current + 1) % total), AUTOPLAY_MS);
+    return () => window.clearTimeout(id);
+  }, [active, inView, paused, reduced, total]);
+
+  return (
+    <Section3D variant="up" className="bg-paper-100">
+    <section
+      ref={sectionRef}
+      className="relative overflow-hidden bg-paper-100 py-8 sm:py-20"
+      aria-labelledby="how-it-works-heading"
+    >
+
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <SectionHeading
+          eyebrow="Le parcours"
+          title={<span id="how-it-works-heading">Quatre étapes, un seul interlocuteur</span>}
+          subtitle="Cherchez un profil, déposez une demande, puis suivez la mission avec le même interlocuteur."
+        />
+
+        <div className="mt-8 grid grid-cols-1 items-start gap-6 sm:mt-10 lg:mt-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-16">
+          {/* ---------------- Colonne des étapes ---------------- */}
+          <div>
+            <ol className="relative flex flex-col">
+            {/* Rail vertical continu */}
+            <span
+              className="pointer-events-none absolute bottom-6 left-[1.375rem] top-6 w-px bg-ink-900/10"
+              aria-hidden="true"
+            />
+
+            {processSteps.map((step, index) => {
+              const isActive = index === active;
+              const isPast = index < active;
+
+              return (
+                <li key={step.number} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => select(index)}
+                    aria-current={isActive ? "step" : undefined}
+                    className="group flex w-full items-start gap-3 rounded-2xl py-2.5 pr-2 text-left transition-colors duration-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 sm:gap-4 sm:py-4 sm:pr-3"
+                  >
+                    {/* Puce / icône */}
+                    <span className="relative z-10 shrink-0">
+                      <motion.span
+                        animate={{
+                          scale: isActive ? 1 : 0.86,
+                          backgroundColor: isActive || isPast ? "#01433D" : "#ffffff",
+                          color: isActive || isPast ? "#ffffff" : "#657574",
+                        }}
+                        transition={{ duration: 0.45, ease: EASE }}
+                        className={`flex size-11 items-center justify-center rounded-2xl border transition-shadow duration-500 ${
+                          isActive
+                            ? "border-teal-600 shadow-[0_14px_32px_-12px_rgba(1,67,61,0.85)]"
+                            : "border-ink-900/10"
+                        }`}
+                      >
+                        <ProcessIcon name={step.icon} className="size-[1.15rem]" />
+                      </motion.span>
+                      {isActive && !reduced && (
+                        <motion.span
+                          layoutId="step-halo"
+                          className="absolute inset-0 -z-10 rounded-2xl bg-teal-500/20 blur-md"
+                          transition={{ duration: 0.5, ease: EASE }}
+                        />
+                      )}
+                    </span>
+
+                    {/* Texte */}
+                    <span className="min-w-0 flex-1 pt-1">
+                      <span className="flex items-baseline gap-2.5">
+                        <span
+                          className={`font-mono text-[0.68rem] font-semibold tracking-[0.22em] transition-colors duration-500 ${
+                            isActive ? "text-teal-700" : "text-navy-700/40"
+                          }`}
+                        >
+                          {step.number}
+                        </span>
+                        <span
+                          className={`font-display text-lg font-bold leading-snug transition-colors duration-500 sm:text-xl ${
+                            isActive ? "text-ink-900" : "text-ink-900/45 group-hover:text-ink-900/75"
+                          }`}
+                        >
+                          {step.title}
+                        </span>
+                      </span>
+
+                      {/* Description révélée sur l'étape active */}
+                      <AnimatePresence initial={false}>
+                        {isActive && (
+                          <motion.span
+                            initial={reduced ? false : { height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={reduced ? undefined : { height: 0, opacity: 0 }}
+                            transition={{
+                              height: { duration: 0.45, ease: EASE },
+                              opacity: { duration: 0.3 },
+                            }}
+                            className="block overflow-hidden"
+                          >
+                            <span className="block pt-2 text-sm leading-relaxed text-ink-900/60">
+                              {step.description}
+                            </span>
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+
+                      {/* Barre de progression de lecture automatique */}
+                      <span
+                        className="mt-3 block h-0.5 w-full overflow-hidden rounded-full bg-ink-900/6"
+                        aria-hidden="true"
+                      >
+                        <motion.span
+                          key={`step-progress-${active}`}
+                          className="block h-full rounded-full bg-gradient-to-r from-teal-600 to-gold-500"
+                          initial={{ width: "0%" }}
+                          animate={{ width: isActive ? "100%" : "0%" }}
+                          transition={{
+                            duration:
+                              isActive && !reduced && !paused && inView ? AUTOPLAY_MS / 1000 : 0.45,
+                            ease: "linear",
+                          }}
+                        />
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+
+          {!compact && (
+            <Reveal variant="up" className="mt-8 pl-[3.75rem]">
+              <Button to="/prestataires" withArrow magnetic>
+                Démarrer une recherche
+              </Button>
+            </Reveal>
+          )}
+          </div>
+
+          {/* Aperçu interface — desktop uniquement (évite un scroll mobile trop long) */}
+          <Reveal variant="scale" duration={0.85} className="hidden lg:sticky lg:top-28 lg:block">
+            <div className="relative">
+              {/* Cadres décalés en arrière-plan */}
+              <div
+                className="absolute -right-3 -top-3 h-full w-full rounded-xl border border-ink-900/8 bg-white/50"
+                aria-hidden="true"
+              />
+              <div
+                className="absolute -right-6 -top-6 h-full w-full rounded-xl border border-ink-900/6 bg-white/25"
+                aria-hidden="true"
+              />
+
+              <div className="relative overflow-hidden rounded-xl border border-ink-900/8 bg-paper-50 shadow-lifted">
+                <div className="flex min-h-[28rem] flex-col" aria-hidden="true">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={active}
+                      initial={reduced ? false : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduced ? undefined : { opacity: 0, y: -6 }}
+                      transition={{ duration: 0.28, ease: EASE }}
+                      className="flex flex-1 flex-col"
+                    >
+                      <StepVisual index={active} />
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              </div>
+
+              {/* Étiquette flottante de réassurance */}
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: 0.35, ease: EASE }}
+                className="absolute -bottom-5 left-8 flex items-center gap-2.5 rounded-2xl border border-ink-900/8 bg-white px-4 py-3 shadow-lifted"
+              >
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gold-100 text-gold-700">
+                  <RefreshCcw className="size-4" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block text-xs font-semibold text-ink-900">Remplacement sous 24 h</span>
+                  <span className="block text-[0.68rem] text-ink-900/50">
+                    Si l'agent ne vous convient pas
+                  </span>
+                </span>
+              </motion.div>
+            </div>
+          </Reveal>
+        </div>
+
+        {compact && (
+          <Reveal variant="up" className="mt-8 flex justify-center sm:mt-12">
+            <Button to="/comment-ca-marche" variant="outline" size="md" withArrow magnetic className="sm:px-7 sm:py-3.5 sm:text-base">
+              Voir le parcours en détail
+            </Button>
+          </Reveal>
+        )}
+      </div>
+    </section>
+    </Section3D>
+  );
+}
