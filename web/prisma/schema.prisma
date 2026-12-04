@@ -1,0 +1,513 @@
+// Schéma MySQL de SaaCare.
+//
+// Les noms de tables et de colonnes reprennent ceux de l'ancienne API Laravel :
+// une base existante peut être rattachée sans migration de données
+// (voir README, « Reprendre une base Laravel existante »).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id              Int       @id @default(autoincrement())
+  fullName        String    @map("full_name") @db.VarChar(255)
+  email           String    @unique @db.VarChar(255)
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  password        String?   @db.VarChar(255)
+  phone           String    @default("") @db.VarChar(255)
+  commune         String    @default("") @db.VarChar(255)
+  address         String    @default("") @db.VarChar(500)
+  role            String    @default("client") @db.VarChar(32) // client | prestataire | admin
+  isSuperAdmin    Boolean   @default(false) @map("is_super_admin")
+  createdAt       DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  providerProfile ProviderProfile?
+  ordersAsClient  Order[]           @relation("ClientOrders")
+  notifications   AppNotification[]
+  pushDevices     PushDevice[]
+  messages        Message[]
+  payments        Payment[]         @relation("ClientPayments")
+  favorites       ClientFavorite[]
+  tokens          AccessToken[]
+  appointments    Appointment[]
+  missionNotes    MissionNote[]
+  loginLogs       LoginLog[]
+  reviewsGiven    ProviderReview[]
+  payoutsCreated  ProviderPayout[]  @relation("PayoutCreator")
+
+  @@index([role])
+  @@map("users")
+}
+
+/// Jetons d'accès (format Sanctum : « id|secret », secret haché en SHA-256).
+model AccessToken {
+  id            Int       @id @default(autoincrement())
+  tokenableType String    @default("App\\Models\\User") @map("tokenable_type") @db.VarChar(255)
+  tokenableId   Int       @map("tokenable_id")
+  name          String    @db.Text
+  token         String    @unique @db.VarChar(64)
+  abilities     String?   @db.Text
+  lastUsedAt    DateTime? @map("last_used_at") @db.Timestamptz(3)
+  expiresAt     DateTime? @map("expires_at") @db.Timestamptz(3)
+  createdAt     DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [tokenableId], references: [id], onDelete: Cascade)
+
+  @@index([tokenableType, tokenableId])
+  @@index([expiresAt])
+  @@map("personal_access_tokens")
+}
+
+model PasswordResetToken {
+  email     String    @id @db.VarChar(255)
+  token     String    @db.VarChar(255)
+  createdAt DateTime? @map("created_at") @db.Timestamptz(3)
+
+  @@map("password_reset_tokens")
+}
+
+model ProviderProfile {
+  id                   Int       @id @default(autoincrement())
+  userId               Int       @unique @map("user_id")
+  reference            String?   @unique @db.VarChar(32)
+  seal                 String?   @unique @db.VarChar(32)
+  status               String    @default("pending") @db.VarChar(32) // pending | approved | suspended | rejected | banned
+  domain               String    @default("") @db.VarChar(255)
+  metier               String    @default("") @db.VarChar(255)
+  initials             String    @default("") @db.VarChar(8)
+  gender               String    @default("") @db.VarChar(8)
+  level                String    @default("Vérifié") @db.VarChar(32)
+  rating               Decimal   @default(0) @db.Decimal(3, 1)
+  reviews              Int       @default(0)
+  experience           Int       @default(0)
+  languages            Json?
+  price                Json?
+  availability         String    @default("planning") @db.VarChar(32)
+  slots                Json?
+  licence              Json?
+  skills               Json?
+  trainings            Json?
+  missions             Int       @default(0)
+  hours                Int       @default(0)
+  since                String    @default("") @db.VarChar(16)
+  verifiedAt           String    @default("") @map("verified_at") @db.VarChar(16)
+  nextCheck            String    @default("") @map("next_check") @db.VarChar(16)
+  reviewsList          Json?     @map("reviews_list")
+  bio                  String?   @db.Text
+  zones                Json?
+  lastName             String    @default("") @map("last_name") @db.VarChar(255)
+  middleName           String    @default("") @map("middle_name") @db.VarChar(255)
+  firstName            String    @default("") @map("first_name") @db.VarChar(255)
+  maritalStatus        String    @default("") @map("marital_status") @db.VarChar(32)
+  birthPlace           String    @default("") @map("birth_place") @db.VarChar(255)
+  birthDate            DateTime? @map("birth_date") @db.Date
+  religion             String    @default("") @db.VarChar(64)
+  idType               String    @default("") @map("id_type") @db.VarChar(32)
+  idIssuedAt           DateTime? @map("id_issued_at") @db.Date
+  idExpiresAt          DateTime? @map("id_expires_at") @db.Date
+  emergencyName        String    @default("") @map("emergency_name") @db.VarChar(255)
+  emergencyPhone       String    @default("") @map("emergency_phone") @db.VarChar(50)
+  emergencyRelation    String    @default("") @map("emergency_relation") @db.VarChar(32)
+  applicationDocuments Json?     @map("application_documents")
+  /// Coordonnées de versement des gains (Mobile Money / banque), saisies par le prestataire.
+  payoutMethod         String    @default("mobile_money") @map("payout_method") @db.VarChar(32)
+  payoutAccount        String    @default("") @map("payout_account") @db.VarChar(120)
+  createdAt            DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user              User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders            Order[]
+  trips             OrderTrip[]
+  availabilitySlots ProviderAvailabilitySlot[]
+  providerReviews   ProviderReview[]
+  payouts           ProviderPayout[]
+
+  @@index([status])
+  @@index([domain])
+  @@map("provider_profiles")
+}
+
+model Order {
+  id                Int       @id @default(autoincrement())
+  reference         String    @unique @db.VarChar(255)
+  clientId          Int       @map("client_id")
+  providerProfileId Int?      @map("provider_profile_id")
+  domain            String    @default("") @db.VarChar(255)
+  metier            String    @default("") @db.VarChar(255)
+  commune           String    @default("") @db.VarChar(255)
+  address           String?   @db.VarChar(255)
+  latitude          Decimal?  @db.Decimal(10, 7)
+  longitude         Decimal?  @db.Decimal(10, 7)
+  frequency         String    @default("") @db.VarChar(255)
+  desiredDate       DateTime? @map("desired_date") @db.Date
+  need              String?   @db.Text
+  /// nouvelle | proposee | confirmee | programmee | en_cours | terminee | annulee
+  status            String    @default("nouvelle") @db.VarChar(32)
+  /// Prix facturé au client en CDF ; 0 = sur devis. Jamais montré au prestataire.
+  amount            Int       @default(0)
+  /// Montant convenu avec le prestataire (sa rémunération brute, avant commission). Seul montant qu'il voit.
+  providerAmount    Int?      @map("provider_amount")
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
+  createdAt         DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client          User             @relation("ClientOrders", fields: [clientId], references: [id], onDelete: Cascade)
+  providerProfile ProviderProfile? @relation(fields: [providerProfileId], references: [id], onDelete: SetNull)
+  payments        Payment[]
+  trips           OrderTrip[]
+  missionNotes    MissionNote[]
+  review          ProviderReview?
+  payouts         ProviderPayout[]
+
+  @@index([clientId, status])
+  @@index([providerProfileId, status])
+  @@map("orders")
+}
+
+/// Paiements des clients vers SaaCare.
+model Payment {
+  id        Int       @id @default(autoincrement())
+  reference String    @unique @db.VarChar(255)
+  clientId  Int       @map("client_id")
+  orderId   Int?      @map("order_id")
+  amount    Int       @default(0)
+  method    String    @default("mobile_money") @db.VarChar(32) // mobile_money | cash | bank | carte | virement
+  status    String    @default("en_attente") @db.VarChar(32) // en_attente | paye | echoue | rembourse
+  note      String    @default("") @db.VarChar(255)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client User   @relation("ClientPayments", fields: [clientId], references: [id], onDelete: Cascade)
+  order  Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, status])
+  @@map("payments")
+}
+
+/// Versements de SaaCare vers les prestataires (gains des missions terminées).
+model ProviderPayout {
+  id                Int       @id @default(autoincrement())
+  reference         String    @unique @db.VarChar(32)
+  providerProfileId Int       @map("provider_profile_id")
+  orderId           Int?      @map("order_id")
+  /// Montant facturé au client pour la mission (CDF).
+  grossAmount       Int       @default(0) @map("gross_amount")
+  /// Commission SaaCare retenue (CDF).
+  commission        Int       @default(0)
+  /// Net à verser au prestataire (CDF).
+  amount            Int       @default(0)
+  method            String    @default("mobile_money") @db.VarChar(32) // mobile_money | cash | bank
+  /// a_verser | verse | annule
+  status            String    @default("a_verser") @db.VarChar(32)
+  transactionRef    String    @default("") @map("transaction_ref") @db.VarChar(120)
+  note              String    @default("") @db.VarChar(500)
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(3)
+  createdBy         Int?      @map("created_by")
+  createdAt         DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  providerProfile ProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Cascade)
+  order           Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  creator         User?           @relation("PayoutCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([providerProfileId, status])
+  @@index([status, createdAt])
+  @@map("provider_payouts")
+}
+
+model Message {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  thread    String    @default("support") @db.VarChar(64) // support | order:{id}
+  body      String    @db.Text
+  fromStaff Boolean   @default(false) @map("from_staff")
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, thread])
+  @@map("messages")
+}
+
+model AppNotification {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  title     String    @db.VarChar(255)
+  body      String?   @db.Text
+  type      String    @default("info") @db.VarChar(32)
+  link      String    @default("") @db.VarChar(255)
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Appareil abonné aux notifications push : navigateur (Web Push VAPID) ou app native (FCM / APNs).
+model PushDevice {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  kind       String    @db.VarChar(16) // web | fcm | apns
+  endpoint   String    @unique @db.VarChar(1024) // URL Web Push ou jeton de l'appareil
+  p256dh     String?   @db.VarChar(255)
+  auth       String?   @db.VarChar(255)
+  userAgent  String    @default("") @map("user_agent") @db.VarChar(255)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdAt  DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_devices")
+}
+
+model OrderTrip {
+  id                 Int       @id @default(autoincrement())
+  orderId            Int       @map("order_id")
+  providerProfileId  Int       @map("provider_profile_id")
+  status             String    @default("en_route") @db.VarChar(16) // en_route | arrive | annule
+  startedAt          DateTime? @map("started_at") @db.Timestamptz(3)
+  arrivedAt          DateTime? @map("arrived_at") @db.Timestamptz(3)
+  endedAt            DateTime? @map("ended_at") @db.Timestamptz(3)
+  lastLatitude       Decimal?  @map("last_latitude") @db.Decimal(10, 7)
+  lastLongitude      Decimal?  @map("last_longitude") @db.Decimal(10, 7)
+  lastAccuracy       Int?      @map("last_accuracy") @db.SmallInt
+  lastHeading        Int?      @map("last_heading") @db.SmallInt
+  lastSpeed          Decimal?  @map("last_speed") @db.Decimal(6, 2)
+  lastPositionAt     DateTime? @map("last_position_at") @db.Timestamptz(3)
+  pointsCount        Int       @default(0) @map("points_count")
+  distanceMeters     Int?      @map("distance_meters")
+  etaSeconds         Int?      @map("eta_seconds")
+  routeSource        String?   @map("route_source") @db.VarChar(16)
+  routeFromLatitude  Decimal?  @map("route_from_latitude") @db.Decimal(10, 7)
+  routeFromLongitude Decimal?  @map("route_from_longitude") @db.Decimal(10, 7)
+  routeComputedAt    DateTime? @map("route_computed_at") @db.Timestamptz(3)
+  createdAt          DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order           Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  providerProfile ProviderProfile  @relation(fields: [providerProfileId], references: [id], onDelete: Cascade)
+  points          OrderTripPoint[]
+
+  @@index([orderId, status])
+  @@index([status, lastPositionAt])
+  @@index([providerProfileId, status])
+  @@map("order_trips")
+}
+
+model OrderTripPoint {
+  id          Int      @id @default(autoincrement())
+  orderTripId Int      @map("order_trip_id")
+  latitude    Decimal  @db.Decimal(10, 7)
+  longitude   Decimal  @db.Decimal(10, 7)
+  accuracy    Int?     @db.SmallInt
+  heading     Int?     @db.SmallInt
+  speed       Decimal? @db.Decimal(6, 2)
+  recordedAt  DateTime @map("recorded_at") @db.Timestamptz(3)
+
+  trip OrderTrip @relation(fields: [orderTripId], references: [id], onDelete: Cascade)
+
+  @@index([orderTripId, recordedAt])
+  @@map("order_trip_points")
+}
+
+model ClientFavorite {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  type      String    @db.VarChar(16) // provider | service
+  target    String    @db.VarChar(64)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, target])
+  @@index([userId, type])
+  @@map("client_favorites")
+}
+
+model Appointment {
+  id                  Int       @id @default(autoincrement())
+  createdBy           Int       @map("created_by")
+  title               String    @db.VarChar(255)
+  notes               String?   @db.Text
+  location            String    @default("") @db.VarChar(255)
+  startsAt            DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt              DateTime? @map("ends_at") @db.Timestamptz(3)
+  attendeeName        String    @default("") @map("attendee_name") @db.VarChar(255)
+  attendeeEmail       String    @default("") @map("attendee_email") @db.VarChar(255)
+  reminderEnabled     Boolean   @default(true) @map("reminder_enabled")
+  remindMinutesBefore Int       @default(60) @map("remind_minutes_before")
+  remindAt            DateTime? @map("remind_at") @db.Timestamptz(3)
+  reminderSentAt      DateTime? @map("reminder_sent_at") @db.Timestamptz(3)
+  createdAt           DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  creator User @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([startsAt])
+  @@index([remindAt, reminderSentAt])
+  @@map("appointments")
+}
+
+model MissionNote {
+  id        Int       @id @default(autoincrement())
+  orderId   Int       @map("order_id")
+  createdBy Int       @map("created_by")
+  type      String    @db.VarChar(32) // observation | signalement
+  severity  String    @default("info") @db.VarChar(16) // info | warning | critical
+  body      String    @db.Text
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([orderId, type])
+  @@map("mission_notes")
+}
+
+model LoginLog {
+  id        Int       @id @default(autoincrement())
+  userId    Int?      @map("user_id")
+  email     String    @db.VarChar(255)
+  role      String?   @db.VarChar(32)
+  success   Boolean   @default(true)
+  ipAddress String?   @map("ip_address") @db.VarChar(45)
+  userAgent String?   @map("user_agent") @db.Text
+  method    String    @default("password") @db.VarChar(32)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@index([createdAt])
+  @@map("login_logs")
+}
+
+model ServiceTariff {
+  id            Int       @id @default(autoincrement())
+  domain        String    @db.VarChar(64)
+  serviceName   String    @map("service_name") @db.VarChar(255)
+  unit          String    @default("forfait") @db.VarChar(32)
+  unitLabel     String    @default("") @map("unit_label") @db.VarChar(255)
+  durationLabel String    @default("") @map("duration_label") @db.VarChar(255)
+  amountMin     Int       @default(0) @map("amount_min")
+  amountMax     Int?      @map("amount_max")
+  currency      String    @default("CDF") @db.VarChar(8)
+  description   String?   @db.Text
+  isActive      Boolean   @default(true) @map("is_active")
+  sortOrder     Int       @default(0) @map("sort_order")
+  createdAt     DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([domain, isActive])
+  @@index([domain, serviceName])
+  @@map("service_tariffs")
+}
+
+model ServiceRequest {
+  id                Int       @id @default(autoincrement())
+  reference         String    @unique @db.VarChar(255)
+  service           String    @db.VarChar(255)
+  commune           String    @db.VarChar(255)
+  frequency         String    @default("") @db.VarChar(255)
+  desiredDate       DateTime? @map("desired_date") @db.Date
+  dueDate           DateTime? @map("due_date") @db.Date
+  firstName         String    @map("first_name") @db.VarChar(255)
+  phone             String    @db.VarChar(255)
+  email             String    @db.VarChar(255)
+  address           String?   @db.Text
+  need              String    @db.Text
+  providerReference String?   @map("provider_reference") @db.VarChar(255)
+  status            String    @default("nouvelle") @db.VarChar(32)
+  source            String    @default("web") @db.VarChar(32)
+  createdAt         DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("service_requests")
+}
+
+model QuoteRequest {
+  id          Int       @id @default(autoincrement())
+  reference   String    @unique @db.VarChar(255)
+  company     String    @db.VarChar(255)
+  contactName String    @map("contact_name") @db.VarChar(255)
+  email       String    @db.VarChar(255)
+  phone       String    @db.VarChar(255)
+  needType    String    @map("need_type") @db.VarChar(255)
+  duration    String    @default("") @db.VarChar(255)
+  location    String    @default("") @db.VarChar(255)
+  startDate   DateTime? @map("start_date") @db.Date
+  message     String?   @db.Text
+  positions   Json?
+  status      String    @default("nouvelle") @db.VarChar(32)
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("quote_requests")
+}
+
+model ProviderAvailabilitySlot {
+  id                Int       @id @default(autoincrement())
+  providerProfileId Int       @map("provider_profile_id")
+  weekday           Int       @db.SmallInt // 0 = dimanche … 6 = samedi
+  startTime         String    @map("start_time") @db.VarChar(5)
+  endTime           String    @map("end_time") @db.VarChar(5)
+  isAvailable       Boolean   @default(true) @map("is_available")
+  createdAt         DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  providerProfile ProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([providerProfileId, weekday, startTime, endTime], map: "provider_availability_unique")
+  @@map("provider_availability_slots")
+}
+
+model ProviderReview {
+  id                Int       @id @default(autoincrement())
+  providerProfileId Int       @map("provider_profile_id")
+  orderId           Int?      @unique @map("order_id")
+  clientId          Int?      @map("client_id")
+  rating            Int       @db.SmallInt // 1–5
+  body              String?   @db.Text
+  authorName        String    @default("") @map("author_name") @db.VarChar(255)
+  status            String    @default("published") @db.VarChar(32) // published | hidden
+  createdAt         DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  providerProfile ProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Cascade)
+  order           Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  client          User?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([providerProfileId, status])
+  @@map("provider_reviews")
+}
+
+model PlatformSetting {
+  id        Int       @id @default(autoincrement())
+  key       String    @unique @db.VarChar(255)
+  value     String?   @db.Text
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("platform_settings")
+}

@@ -8,3 +8,9 @@ dist-ssr
 !.env.example
 !**/.env.example
 .fuse_hidden*
+.neon
+
+# Livrables de déploiement Hostinger (archive et variables secrètes)
+deploy/hostinger/saacare-web.zip
+deploy/hostinger/.build/
+deploy/hostinger/variables-production.env
