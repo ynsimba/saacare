@@ -150,17 +150,17 @@ function Compact() {
     <>
       <div className="mx-auto max-w-6xl px-5 py-16 sm:py-20 lg:px-8">
         <Heading />
-        <ol className="mt-8 grid gap-2.5 sm:grid-cols-2">
+        <ol className="mt-7 grid grid-cols-2 gap-2 sm:gap-2.5">
           {saatrustSteps.map((s, i) => (
-            <li key={s.number} className="flex gap-3 rounded-xl bg-white p-4 ring-1 ring-ink-900/[0.06]">
+            <li key={s.number} className="flex items-center gap-2.5 rounded-xl bg-white p-3 ring-1 ring-ink-900/[0.06] sm:items-start sm:gap-3 sm:p-4">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-teal-50 text-teal-600" aria-hidden="true">
                 <ProcessIcon name={s.icon} className="size-4" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[0.95rem] font-bold text-ink-900">
+                <span className="block text-[0.88rem] font-bold leading-tight text-ink-900 sm:text-[0.95rem]">
                   {i + 1}. {s.title}
                 </span>
-                <span className="mt-0.5 block text-[0.86rem] leading-snug text-ink-900/70">{s.control}</span>
+                <span className="mt-0.5 line-clamp-2 hidden text-[0.86rem] leading-snug text-ink-900/70 sm:block">{s.control}</span>
               </span>
             </li>
           ))}

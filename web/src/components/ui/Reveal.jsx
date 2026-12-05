@@ -17,7 +17,8 @@ const PRESETS = {
   fade: { hidden: { opacity: 0 } },
 };
 
-const SHOWN = { opacity: 1, x: 0, y: 0, scale: 1, filter: "blur(0px)" };
+// Le filtre est retiré à la fin : un blur(0px) laissé en place rend le contenu flou.
+const SHOWN = { opacity: 1, x: 0, y: 0, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } };
 
 function buildVariants(variant, duration, delay) {
   const hidden = (PRESETS[variant] ?? PRESETS.up).hidden;

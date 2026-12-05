@@ -19,6 +19,9 @@
       "presentationOptions": [
         "badge"
       ]
+    },
+    "Keyboard": {
+      "resizeOnFullScreen": true
     }
   }
 }

@@ -27,7 +27,7 @@ export default function SectionHeading({
   };
   const item = {
     hidden: { opacity: 0, y: 22, filter: "blur(8px)" },
-    show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.75, ease: EASE } },
+    show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.75, ease: EASE }, transitionEnd: { filter: "none" } },
   };
 
   return (

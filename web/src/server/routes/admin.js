@@ -131,6 +131,14 @@ async function preferredProviders(order) {
   if (order.providerProfile && order.providerProfile.status === "approved" && !items.some((i) => i.id === order.providerProfile.id)) {
     items.unshift(S.assignableProvider(order.providerProfile, true));
   }
+  // Prestataire choisi par le client à la commande : en tête de liste, signalé comme tel.
+  if (order.requestedProviderId) {
+    const chosen = await prisma.providerProfile.findFirst({ where: { id: order.requestedProviderId, status: "approved" }, include: { user: true } });
+    if (chosen) {
+      const rest = items.filter((i) => i.id !== chosen.id);
+      return [{ ...S.assignableProvider(chosen, true), requested: true }, ...rest];
+    }
+  }
   return items;
 }
 
@@ -157,6 +165,7 @@ async function detailedOrder(id) {
   return {
     ...S.adminOrder(order),
     assignable: !["annulee", "terminee"].includes(order.status),
+    requestedProviderId: order.requestedProviderId ?? null,
     clientPreferredProviders: await preferredProviders(order),
     suggestedProviders: await suggestedProviders(order),
     isGeolocated: order.latitude !== null && order.longitude !== null,

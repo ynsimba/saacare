@@ -5,7 +5,7 @@ import { EASE, springs, useIsCoarsePointer, useIsReducedMotion } from "../../lib
 
 /**
  * Enveloppe chaque page pour une transition douce lors du changement de route :
- * léger glissement vers le haut accompagné d'un flou qui se dissipe.
+ * léger glissement vers le haut et fondu (sans filtre, pour garder un texte net).
  */
 export default function PageTransition({ children }) {
   const reduced = useIsReducedMotion();
@@ -29,9 +29,9 @@ export default function PageTransition({ children }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16, filter: "blur(6px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.55, ease: EASE } }}
-      exit={{ opacity: 0, y: -10, filter: "blur(4px)", transition: { duration: 0.28, ease: EASE } }}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } }}
+      exit={{ opacity: 0, y: -10, transition: { duration: 0.28, ease: EASE } }}
     >
       {children}
     </motion.div>

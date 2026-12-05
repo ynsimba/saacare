@@ -153,6 +153,8 @@ model Order {
   reference         String    @unique @db.VarChar(255)
   clientId          Int       @map("client_id")
   providerProfileId Int?      @map("provider_profile_id")
+  /// Prestataire choisi par le client à la commande : simple souhait, l'équipe assigne ensuite.
+  requestedProviderId Int?    @map("requested_provider_id")
   domain            String    @default("") @db.VarChar(255)
   metier            String    @default("") @db.VarChar(255)
   commune           String    @default("") @db.VarChar(255)

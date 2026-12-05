@@ -6,3 +6,7 @@
 export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://m.saacare.com").replace(/\/$/, "");
 export const APP_LOGIN = `${APP_URL}/login/`;
 export const APP_SIGNUP = `${APP_URL}/inscription/`;
+/** Installation de l'app web : l'app ouvre son panneau d'installation (le navigateur l'exige). */
+export const APP_INSTALL = `${APP_URL}/?installer=1`;
+/** APK Android, servi par le site (copié au déploiement depuis le build Capacitor). */
+export const APK_URL = process.env.NEXT_PUBLIC_APK_URL || "/telechargement/saacare.apk";

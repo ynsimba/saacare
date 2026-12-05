@@ -178,7 +178,7 @@ export function sendOrderConfirmation(client, order, { provider = null } = {}) {
   const details = {
     Référence: order.reference,
     Service: order.metier || order.domain,
-    Prestataire: provider?.user?.fullName || "",
+    "Prestataire souhaité": provider?.user?.fullName || "",
     "Date souhaitée": date,
     Lieu: [order.address, order.commune].filter(Boolean).join(", "),
   };

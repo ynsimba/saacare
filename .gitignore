@@ -14,3 +14,6 @@ dist-ssr
 deploy/hostinger/saacare-web.zip
 deploy/hostinger/.build/
 deploy/hostinger/variables-production.env
+
+# APK de l’app (copié au déploiement depuis mobile/android) : pas de binaire dans git.
+web/public/telechargement/

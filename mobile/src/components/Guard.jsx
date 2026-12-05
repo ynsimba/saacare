@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, X } from "lucide-react";
 import { useSession, homeFor } from "@/lib/session";
 import { notificationsFor } from "@/lib/api";
 import { appLink } from "@/lib/format";
-import { tap } from "@/lib/native";
+import { REFRESH_EVENT, takeNav, tap } from "@/lib/native";
 import { PUSH_EVENT, PUSH_OPEN, syncPush } from "@/lib/push";
 import { playChime, unlockAudio } from "@/lib/sound";
 import TabBar from "./TabBar";
+import { PullToRefresh } from "./NativeLayer";
 
 /** Bandeau d'alerte instantanée (app ouverte). */
 function AlertToast({ alert, onOpen, onClose }) {
@@ -57,6 +58,11 @@ export function Splash() {
 export default function Guard({ role, children, tabbar = true }) {
   const { user, ready } = useSession();
   const router = useRouter();
+  const pathname = usePathname();
+  // Sens de la transition, lu une seule fois par changement d'écran (rien au premier affichage).
+  const nav = useRef({ path: null, kind: "none" });
+  if (nav.current.path !== pathname) nav.current = { path: pathname, kind: nav.current.path === null ? "none" : takeNav() };
+  const navKind = nav.current.kind;
   const [unread, setUnread] = useState(0);
   const allowed = user && (!role || user.role === role);
 
@@ -112,12 +118,15 @@ export default function Guard({ role, children, tabbar = true }) {
       poll();
     };
     const onOpen = (e) => e.detail?.url && router.push(e.detail.url);
+    const onRefresh = (e) => e.detail?.waits?.push(poll());
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(REFRESH_EVENT, onRefresh);
     window.addEventListener(PUSH_EVENT, onPush);
     window.addEventListener(PUSH_OPEN, onOpen);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(REFRESH_EVENT, onRefresh);
       window.removeEventListener(PUSH_EVENT, onPush);
       window.removeEventListener(PUSH_OPEN, onOpen);
     };
@@ -130,9 +139,15 @@ export default function Guard({ role, children, tabbar = true }) {
     <>
       {/* Bureau : contenu dans un panneau flottant arrondi, à droite de la barre latérale. */}
       <div className={tabbar ? "lg:py-4 lg:pl-[var(--sidebar-space,18rem)] lg:pr-4 lg:transition-[padding] lg:duration-300" : ""}>
-        <div className={tabbar ? "lg:min-h-[calc(100dvh-2rem)] lg:rounded-[1.6rem] lg:bg-[#f7f9f6] lg:ring-1 lg:ring-ink-900/[0.05]" : ""}>{children}</div>
+        <div className={tabbar ? "lg:min-h-[calc(100dvh-2rem)] lg:rounded-[1.6rem] lg:bg-[#f7f9f6] lg:ring-1 lg:ring-ink-900/[0.05]" : ""}>
+          {/* Transition d'écran façon Android : glisse à l'ouverture, en sens inverse au retour, fondu entre onglets. */}
+          <div key={pathname} className={`page-${navKind}`}>
+            {children}
+          </div>
+        </div>
       </div>
       {tabbar && <TabBar role={user.role} badge={unread} />}
+      <PullToRefresh />
       <AlertToast
         alert={alert}
         onClose={closeAlert}

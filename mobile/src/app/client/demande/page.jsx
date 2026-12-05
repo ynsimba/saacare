@@ -97,7 +97,7 @@ function ForWhom({ provider, service }) {
       <p className="mt-3 flex items-start gap-2 border-t border-white/15 pt-3 text-[0.78rem] leading-snug text-white/75">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-leaf-400" aria-hidden="true" />
         {provider
-          ? "Votre demande lui est envoyée directement. S’il n’est pas disponible, SaaCare vous propose un autre profil vérifié."
+          ? "Votre demande est transmise à l’équipe SaaCare, qui la lui confie après vérification de sa disponibilité. S’il n’est pas disponible, nous vous proposons un autre profil vérifié."
           : "SaaCare étudie votre demande et vous propose un profil vérifié avant l’intervention."}
       </p>
     </section>

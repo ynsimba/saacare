@@ -15,7 +15,7 @@ export default function DomainCard({ domain, index = 0 }) {
   return (
     <motion.div
       initial={reduced ? false : { opacity: 0, y: 30, filter: "blur(8px)" }}
-      whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      whileInView={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.7, delay: index * 0.09, ease: EASE }}
       className="h-full"

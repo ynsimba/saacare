@@ -139,7 +139,7 @@ export default function ImmersiveHero() {
   }
 
   return (
-    <section ref={ref} aria-label="SaaCare" className="relative -mt-[calc(4rem+env(safe-area-inset-top))] h-[380vh] bg-teal-800 sm:-mt-20">
+    <section ref={ref} aria-label="SaaCare" className="relative -mt-[calc(4rem+env(safe-area-inset-top))] h-[220vh] bg-teal-800 sm:-mt-20 lg:h-[320vh]">
       <div className="sticky top-0 h-dvh overflow-hidden">
         {/* Scènes réelles, en fondu et zoom lent. */}
         {SCENES.map((s, i) => (

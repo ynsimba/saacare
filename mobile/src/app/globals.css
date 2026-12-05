@@ -153,6 +153,33 @@ a,
   animation: toast-down 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/*
+ * Transitions d'écran façon Android (axe partagé) : glisse + fondu à l'ouverture,
+ * en sens inverse au retour, fondu entre onglets. Mobile seulement.
+ */
+@keyframes page-in-right {
+  from { opacity: 0; transform: translateX(32px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes page-in-left {
+  from { opacity: 0; transform: translateX(-32px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes page-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .page-forward { animation: page-in-right 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .page-back { animation: page-in-left 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .page-tab { animation: page-fade 180ms ease-out; }
+}
+
+/* Clavier ouvert (app native) : la barre d'onglets s'efface pour laisser la place au champ. */
+body.keyboard-open nav[aria-label="Navigation principale"] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .screen-in,
   .sheet-in,

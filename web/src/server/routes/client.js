@@ -95,7 +95,8 @@ export function registerClientRoutes(r) {
       data: {
         reference: `CMD-${randomCode(8)}`,
         clientId: ctx.user.id,
-        providerProfileId: provider?.id ?? null,
+        // Le choix du client est un souhait : l'équipe valide puis assigne le prestataire.
+        requestedProviderId: provider?.id ?? null,
         domain: data.domain,
         metier,
         commune: data.commune,
@@ -105,8 +106,8 @@ export function registerClientRoutes(r) {
         frequency: data.frequency ?? "",
         desiredDate: parseDateOnly(data.desiredDate),
         need: data.need,
-        // Prestataire choisi par le client : la course lui est proposée directement.
-        status: provider ? "proposee" : "nouvelle",
+        // Toute commande passe par l'équipe, qui l'assigne (au prestataire choisi s'il y en a un).
+        status: "nouvelle",
         amount,
       },
       include: ORDER_INCLUDE,
@@ -117,29 +118,22 @@ export function registerClientRoutes(r) {
     await notify(ctx.user.id, {
       title: "Commande créée",
       body: provider
-        ? `Votre demande ${order.reference} a été envoyée à ${provider.user?.fullName || "votre prestataire"}. Vous serez notifié de sa réponse.`
+        ? `Votre demande ${order.reference} a été transmise à l’équipe SaaCare, qui la confie à ${provider.user?.fullName || "votre prestataire"} après vérification de sa disponibilité.`
         : `Votre demande ${order.reference} a été enregistrée. Un chargé de clientèle vous recontacte.`,
       type: "order",
       link: "/client/commandes",
     });
-    // L'équipe suit chaque nouvelle commande (à assigner, ou en attente du prestataire choisi).
+    // La demande est dirigée vers l'équipe, qui assigne la tâche (au prestataire choisi le cas échéant).
+    // Le prestataire n'est sollicité qu'au moment de l'assignation.
     await notifyAdmins({
-      title: provider ? "Nouvelle commande — prestataire choisi" : "Nouvelle commande à assigner",
+      title: "Nouvelle commande à assigner",
       body: provider
-        ? `${order.reference} (${metier || order.domain}, ${order.commune}) : ${ctx.user.fullName || "un client"} a choisi ${provider.user?.fullName || "un prestataire"}. En attente de sa réponse.`
+        ? `${order.reference} (${metier || order.domain}, ${order.commune}) de ${ctx.user.fullName || "un client"} : prestataire choisi, ${provider.user?.fullName || "voir la commande"}. Assignez-lui la tâche.`
         : `${order.reference} (${metier || order.domain}, ${order.commune}) de ${ctx.user.fullName || "un client"} : proposez un prestataire.`,
       type: "order",
       link: `/admin/commandes/${order.id}`,
       permission: "requests.view",
     }).catch(() => {});
-    if (provider?.userId) {
-      await notify(provider.userId, {
-        title: "Nouvelle course proposée",
-        body: `La course ${order.reference} (${metier || order.domain}) vous est proposée par un client. Acceptez ou refusez.`,
-        type: "mission_offer",
-        link: "/prestataire/missions",
-      });
-    }
     await prisma.message.createMany({
       data: [
         { userId: ctx.user.id, thread: "support", body: `Nouvelle demande ${order.reference} (${order.domain}) — ${order.need}`, fromStaff: false },

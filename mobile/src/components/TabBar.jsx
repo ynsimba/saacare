@@ -20,7 +20,7 @@ import {
   UsersThree,
   Wallet,
 } from "@phosphor-icons/react";
-import { tap } from "@/lib/native";
+import { setNav, tap } from "@/lib/native";
 import { initials } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { saveLang } from "@/lib/onboarding";
@@ -93,7 +93,10 @@ function BottomTabs({ items, badge }) {
             >
               <Link
                 href={href}
-                onClick={() => tap()}
+                onClick={() => {
+                  tap();
+                  setNav("tab");
+                }}
                 aria-current={active ? "page" : undefined}
                 aria-label={label}
                 title={label}

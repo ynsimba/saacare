@@ -3,7 +3,9 @@
 import { Link } from "@/lib/router";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { InstagramIcon } from "../ui/InstagramIcon";
+import { AndroidIcon, AppleIcon } from "../ui/PlatformIcons";
 import { ADDRESS, CITY, EMAIL, PHONE, PHONE_HREF, SOCIAL, WHATSAPP_HREF } from "../../data/site";
+import { APK_URL, APP_INSTALL } from "../../lib/appLinks";
 
 /*
  * Pied de page compact : un bandeau vert SaaCare avec la marque et les contacts, trois colonnes
@@ -54,17 +56,17 @@ const CONTACT = [
 
 export default function Footer() {
   return (
-    <footer className="bg-teal-800 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-white xl:pb-0">
+    <footer className="bg-teal-800 pb-[calc(4.5rem+env(safe-area-inset-bottom))] text-white xl:pb-20">
       <div className="mx-auto max-w-6xl px-5 lg:px-8">
-        <div className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:gap-10 lg:py-12">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-7 py-8 sm:gap-8 sm:py-10 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:gap-10 lg:py-12">
           {/* Marque et contacts. */}
-          <div className="sm:col-span-2 lg:col-span-1">
+          <div className="col-span-2 lg:col-span-1">
             <Link to="/" className="inline-flex" aria-label="SaaCare, accueil">
               <img src="/logo-1.png" alt="" width={2480} height={781} loading="lazy" className="h-8 w-auto" />
             </Link>
-            <ul className="mt-5 flex flex-col gap-2 text-[0.85rem] text-white/75">
+            <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-[0.85rem] text-white/75 sm:mt-5 sm:flex-col sm:flex-nowrap">
               {CONTACT.map(({ icon: Icon, label, href, external }) => (
-                <li key={label} className="flex items-start gap-2.5">
+                <li key={label} className={`flex items-start gap-2 sm:gap-2.5 ${href ? "" : "w-full sm:w-auto"}`}>
                   <Icon className="mt-0.5 size-4 shrink-0 text-gold-500" aria-hidden="true" />
                   {href ? (
                     <a href={href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="transition-colors hover:text-white">
@@ -76,12 +78,38 @@ export default function Footer() {
                 </li>
               ))}
             </ul>
+            {/* Obtenir l'application : APK Android (téléchargement direct) ; sur iOS, l'app web installable. */}
+            <div className="mt-5 grid max-w-md grid-cols-2 gap-2">
+              <a
+                href={APK_URL}
+                download="SaaCare.apk"
+                className="flex h-12 min-w-0 items-center gap-2 rounded-xl bg-white px-2.5 text-teal-700 transition-colors hover:bg-paper-100"
+              >
+                <AndroidIcon className="size-[1.4rem] shrink-0 text-[#3ddc84]" />
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[0.68rem] font-medium text-ink-600">Télécharger</span>
+                  <span className="block truncate text-[0.84rem] font-semibold">version Android</span>
+                </span>
+              </a>
+              <a
+                href={APP_INSTALL}
+                className="flex h-12 min-w-0 items-center gap-2 rounded-xl bg-white/10 px-2.5 text-white ring-1 ring-white/25 transition-colors hover:bg-white/15"
+              >
+                <AppleIcon className="size-[1.4rem] shrink-0" />
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[0.68rem] font-medium text-white/65">Télécharger</span>
+                  <span className="block truncate text-[0.84rem] font-semibold">version iOS</span>
+                </span>
+              </a>
+            </div>
+            <p className="mt-2 text-[0.72rem] text-white/50">Sur iPhone, l’app s’installe depuis Safari sur l’écran d’accueil.</p>
           </div>
 
-          {COLUMNS.map((col) => (
-            <nav key={col.title} aria-label={col.title}>
+          {COLUMNS.map((col, ci) => (
+            // Mobile : les deux premières colonnes côte à côte, « Légal » en ligne sur toute la largeur.
+            <nav key={col.title} aria-label={col.title} className={ci === 2 ? "col-span-2 sm:col-span-1" : ""}>
               <h2 className="font-display text-[1rem] font-semibold">{col.title}</h2>
-              <ul className="mt-3 flex flex-col gap-1.5">
+              <ul className={`mt-3 flex gap-1.5 ${ci === 2 ? "flex-row flex-wrap gap-x-4 sm:flex-col sm:gap-x-0" : "flex-col"}`}>
                 {col.links.map((l) => (
                   <li key={`${col.title}-${l.label}`}>
                     <Link to={l.to} className="text-[0.88rem] text-white/70 transition-colors hover:text-white">
@@ -94,7 +122,7 @@ export default function Footer() {
           ))}
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-white/10 py-5 text-[0.8rem] text-white/55 sm:flex-row">
+        <div className="flex items-center justify-between gap-3 border-t border-white/10 py-4 text-[0.78rem] text-white/55 sm:py-5 sm:text-[0.8rem]">
           <p>© {YEAR} SaaCare RDC. Tous droits réservés.</p>
           {SOCIAL.length > 0 && (
             <div className="flex items-center gap-2">

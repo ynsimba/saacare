@@ -27,7 +27,7 @@ export default function NotFound() {
 
         <motion.div
           initial={reduced ? false : { opacity: 0, y: 20, filter: "blur(10px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
           transition={{ duration: 0.8, ease: EASE }}
           className="relative max-w-lg"
         >

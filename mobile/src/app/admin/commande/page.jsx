@@ -326,6 +326,7 @@ function AdminOrderDetail() {
                       <span className="truncate">{p.fullName}</span>
                       {p.preferred && <Heart className="size-4 shrink-0 fill-flame-500 text-flame-500" aria-label="Choisi ou favori du client" />}
                     </span>
+                    {p.requested && <span className="block text-[0.76rem] font-semibold text-flame-500">Choisi par le client à la commande</span>}
                     <span className="block truncate text-[0.8rem] text-ink-600">
                       {p.metier}
                       {p.commune ? `, ${p.commune}` : ""}

@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { setCurrency } from "@/lib/format";
 import { SessionProvider } from "@/lib/session";
 import { initNative, isNative } from "@/lib/native";
+import InstallPrompt from "@/components/InstallPrompt";
+import { OfflineBanner } from "@/components/NativeLayer";
 
 export default function Providers({ children }) {
   const router = useRouter();
@@ -37,6 +39,10 @@ export default function Providers({ children }) {
   return (
     <SessionProvider>
       <Fragment key={currencyKey}>{children}</Fragment>
+      {/* Installation de l'app web, demandée depuis le site (?installer=1). */}
+      <InstallPrompt />
+      {/* Bandeau hors ligne / de nouveau en ligne. */}
+      <OfflineBanner />
     </SessionProvider>
   );
 }

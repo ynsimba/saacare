@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Builds de test uniquement (assembleDebug) : autorise l'API locale en HTTP
+  (ex. http://localhost:3000 via « adb reverse »). L'APK de publication reste en HTTPS seul.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
+</manifest>
