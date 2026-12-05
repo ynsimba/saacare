@@ -10,6 +10,7 @@ import Reveal from "../components/ui/Reveal";
 import Field from "../components/ui/Field";
 import FileDrop from "../components/ui/FileDrop";
 import Button from "../components/ui/Button";
+import EmailCodeField from "../components/ui/EmailCodeField";
 import { homeForRole, useAuth } from "../lib/auth";
 import {
   CIVIL_STATUSES,
@@ -103,6 +104,7 @@ export default function RegisterProvider() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState(EMPTY);
+  const [emailCode, setEmailCode] = useState({ email: "", challenge: "", code: "" });
 
   useEffect(() => {
     if (!loading && user) navigate(homeForRole(user.role), { replace: true });
@@ -171,6 +173,8 @@ export default function RegisterProvider() {
       if (form.password.length < 8) return "Le mot de passe doit contenir au moins 8 caractères.";
       if (!form.confirmPassword) return "La confirmation du mot de passe est obligatoire.";
       if (form.password !== form.confirmPassword) return "Les mots de passe ne correspondent pas.";
+      if (!emailCode.challenge) return "Confirmez votre e-mail : cliquez sur « Recevoir le code » puis saisissez-le.";
+      if (emailCode.code.length !== 6) return "Saisissez le code à 6 chiffres reçu par e-mail.";
     }
     return "";
   };
@@ -231,6 +235,8 @@ export default function RegisterProvider() {
         emergencyPhone: form.emergencyPhone.trim(),
         emergencyRelation: form.emergencyRelation,
         documents: { photo, identity, cv, motivationLetter },
+        emailChallenge: emailCode.challenge,
+        emailCode: emailCode.code,
       });
       navigate(homeForRole(nextUser.role), { replace: true });
     } catch (err) {
@@ -441,6 +447,7 @@ export default function RegisterProvider() {
                           <Field label="Mot de passe" type="password" required value={form.password} onChange={set("password")} autoComplete="new-password" hint="Au moins 8 caractères" />
                           <Field label="Confirmer le mot de passe" type="password" required value={form.confirmPassword} onChange={set("confirmPassword")} autoComplete="new-password" />
                         </div>
+                        <EmailCodeField email={form.email} value={emailCode} onChange={setEmailCode} />
                       </>
                     )}
                   </motion.div>

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { HttpError, notFound, optDate, optInt, optNum, optStr, reqStr, validate } from "../http.js";
-import { notify } from "../notify.js";
+import { sendOrderConfirmation } from "../emails.js";
+import { notify, notifyAdmins } from "../notify.js";
 import { pushConfig, pushToUsers } from "../push.js";
 import { paymentInstructions } from "../settings.js";
 import * as S from "../serializers.js";
@@ -111,6 +112,8 @@ export function registerClientRoutes(r) {
       include: ORDER_INCLUDE,
     });
 
+    // E-mail de confirmation au client (no-reply ; un incident d'envoi n'empêche pas la commande).
+    await sendOrderConfirmation(ctx.user, order, { provider });
     await notify(ctx.user.id, {
       title: "Commande créée",
       body: provider
@@ -119,6 +122,16 @@ export function registerClientRoutes(r) {
       type: "order",
       link: "/client/commandes",
     });
+    // L'équipe suit chaque nouvelle commande (à assigner, ou en attente du prestataire choisi).
+    await notifyAdmins({
+      title: provider ? "Nouvelle commande — prestataire choisi" : "Nouvelle commande à assigner",
+      body: provider
+        ? `${order.reference} (${metier || order.domain}, ${order.commune}) : ${ctx.user.fullName || "un client"} a choisi ${provider.user?.fullName || "un prestataire"}. En attente de sa réponse.`
+        : `${order.reference} (${metier || order.domain}, ${order.commune}) de ${ctx.user.fullName || "un client"} : proposez un prestataire.`,
+      type: "order",
+      link: `/admin/commandes/${order.id}`,
+      permission: "requests.view",
+    }).catch(() => {});
     if (provider?.userId) {
       await notify(provider.userId, {
         title: "Nouvelle course proposée",

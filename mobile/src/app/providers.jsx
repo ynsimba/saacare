@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { api } from "@/lib/api";
+import { setCurrency } from "@/lib/format";
 import { SessionProvider } from "@/lib/session";
 import { initNative, isNative } from "@/lib/native";
 
@@ -18,5 +20,23 @@ export default function Providers({ children }) {
     if (isNative() || process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
-  return <SessionProvider>{children}</SessionProvider>;
+  // Devise d'affichage : relue au démarrage ; si elle a changé, les écrans sont redessinés.
+  const [currencyKey, setCurrencyKey] = useState(0);
+  useEffect(() => {
+    api
+      .config()
+      .then((c) => {
+        if (setCurrency(c.currency, c.usdRate)) setCurrencyKey((k) => k + 1);
+      })
+      .catch(() => {});
+    const onChange = () => setCurrencyKey((k) => k + 1);
+    window.addEventListener("saacare:currency", onChange);
+    return () => window.removeEventListener("saacare:currency", onChange);
+  }, []);
+
+  return (
+    <SessionProvider>
+      <Fragment key={currencyKey}>{children}</Fragment>
+    </SessionProvider>
+  );
 }

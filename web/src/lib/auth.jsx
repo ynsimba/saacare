@@ -6,7 +6,7 @@ import { api, clearToken, getToken, setToken, SESSION_EXPIRED_EVENT } from "./ap
 const AuthContext = createContext(null);
 
 export function homeForRole(role) {
-  if (role === "admin") return "/admin/dashboard";
+  if (role === "admin") return "/admin";
   if (role === "prestataire") return "/prestataire/dashboard";
   return "/client/dashboard";
 }

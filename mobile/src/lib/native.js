@@ -32,8 +32,8 @@ export async function initNative(router) {
     import("@capacitor/app"),
   ]);
   try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    if (Capacitor.getPlatform() === "android") await StatusBar.setBackgroundColor({ color: "#01433D" });
+    await StatusBar.setStyle({ style: Style.Light }); // texte sombre sur fond clair
+    if (Capacitor.getPlatform() === "android") await StatusBar.setBackgroundColor({ color: "#F7F9F6" });
   } catch {
     /* ignore */
   }

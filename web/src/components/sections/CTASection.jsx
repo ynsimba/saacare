@@ -1,15 +1,17 @@
 "use client";
 
-import { useRef } from "react";
-import { motion, useScroll, useTransform } from "motion/react";
-import { Sparkles } from "lucide-react";
-import Button from "../ui/Button";
+import { ArrowRight, MessageCircle } from "lucide-react";
+import { Link } from "@/lib/router";
 import Reveal from "../ui/Reveal";
-import Section3D from "../ui/Section3D";
-import { useIsReducedMotion } from "../../lib/motion";
+import { WHATSAPP_HREF } from "../../data/site";
 
+/**
+ * Appel à l'action de fin de page, sur le vert SaaCare : titre, phrase d'appui, action principale,
+ * action secondaire et WhatsApp. Même langage que l'appel final de l'accueil.
+ * (eyebrow reste accepté pour compatibilité ; il n'est plus affiché.)
+ */
 export default function CTASection({
-  eyebrow = "Avancer ensemble, chaque jour",
+  eyebrow: _eyebrow,
   title = "Le bon service, au bon moment.",
   subtitle = "Recherche sans inscription, agents vérifiés en 7 étapes, remplacement sous 24 heures.",
   primaryTo = "/prestataires",
@@ -17,56 +19,27 @@ export default function CTASection({
   secondaryTo = "/devenir-prestataire",
   secondaryLabel = "Devenir prestataire",
 }) {
-  const ref = useRef(null);
-  const reduced = useIsReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
-  const blobY = useTransform(scrollYProgress, [0, 1], ["25%", "-25%"]);
-
   return (
-    <Section3D variant="down" intensity={1.2} className="bg-paper-100">
-    <section ref={ref} className="bg-paper-100 px-4 py-8 sm:px-6 sm:py-16 lg:px-8">
-      {/* Fondu simple : la mise à l'échelle est déjà portée par Section3D. */}
-      <Reveal
-        variant="fade"
-        duration={0.45}
-        className="noise-overlay relative isolate mx-auto max-w-5xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-navy-800 via-navy-900 to-ink-950 sm:rounded-[2.5rem] px-5 py-7 text-center shadow-lifted sm:px-16 sm:py-16"
-      >
-        {/* Halos animés */}
-        <motion.div
-          className="pointer-events-none absolute inset-0 -z-10"
-          style={reduced ? undefined : { y: blobY }}
-          aria-hidden="true"
-        >
-          <div className="pattern-rays pointer-events-none absolute -bottom-16 -right-10 h-56 w-80 opacity-[0.08] sm:h-72 sm:w-[26rem]" aria-hidden="true" />
-        </motion.div>
-
-        <span className="relative inline-flex items-center gap-2 rounded-md border border-white/12 bg-white/6 px-4 py-1.5 font-mono text-xs font-medium uppercase tracking-[0.18em] text-gold-200">
-          <Sparkles className="size-3.5" aria-hidden="true" />
-          {eyebrow}
-        </span>
-
-        <h2 className="relative mt-4 text-balance font-display text-2xl sm:mt-6 sm:text-3xl font-bold leading-tight tracking-[-0.02em] text-white sm:text-[2.6rem]">
-          {title}
-        </h2>
-
-        <p className="relative mx-auto mt-3 max-w-xl text-pretty text-sm leading-relaxed text-white/65 sm:mt-5 sm:text-base">
-          {subtitle}
-        </p>
-
-        <div className="relative mt-6 grid grid-cols-1 gap-2.5 sm:mt-10 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-3">
-          <Button to={primaryTo} size="lg" variant="onDark" withArrow magnetic>
+    <section aria-label="Commencer" className="bg-paper-100 px-4 py-12 sm:px-6 sm:py-20 lg:px-8">
+      <Reveal variant="fade" duration={0.45} className="mx-auto max-w-6xl rounded-[1.75rem] bg-teal-700 px-6 py-12 text-center text-white sm:px-12 sm:py-16">
+        <h2 className="mx-auto max-w-3xl text-balance font-display text-[clamp(1.9rem,4vw,3rem)] font-bold leading-[1.0] tracking-[-0.03em]">{title}</h2>
+        {subtitle && <p className="mx-auto mt-4 max-w-xl text-pretty text-[1rem] leading-relaxed text-white/80">{subtitle}</p>}
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Link to={primaryTo} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-white px-6 text-[0.95rem] font-semibold text-teal-700 transition-colors hover:bg-paper-100">
             {primaryLabel}
-          </Button>
-          <Button to={secondaryTo} variant="glass" size="lg" magnetic>
-            {secondaryLabel}
-          </Button>
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+          {secondaryTo && (
+            <Link to={secondaryTo} className="inline-flex h-12 items-center justify-center rounded-xl bg-white/10 px-6 text-[0.95rem] font-semibold ring-1 ring-white/25 transition-colors hover:bg-white/15">
+              {secondaryLabel}
+            </Link>
+          )}
+          <a href={WHATSAPP_HREF} target="_blank" rel="noopener noreferrer" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-white/10 px-6 text-[0.95rem] font-semibold ring-1 ring-white/25 transition-colors hover:bg-white/15">
+            <MessageCircle className="size-4" aria-hidden="true" />
+            WhatsApp
+          </a>
         </div>
-
-        <p className="relative mt-8 hidden font-mono text-[0.68rem] sm:block uppercase tracking-[0.2em] text-white/40">
-          Aucun frais pour les agents · Un interlocuteur dédié
-        </p>
       </Reveal>
     </section>
-    </Section3D>
   );
 }

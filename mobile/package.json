@@ -23,11 +23,14 @@
     "@capacitor/push-notifications": "^9.0.2",
     "@capacitor/splash-screen": "^9.0.0",
     "@capacitor/status-bar": "^9.0.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@fontsource/urbanist": "^5.3.0",
+    "@phosphor-icons/react": "^2.1.10",
     "lucide-react": "^1.87.0",
     "next": "^16.5.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.0.0",

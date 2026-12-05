@@ -35,14 +35,13 @@ export default function ProviderCard({ provider, index = 0 }) {
         lift={6}
         className="flex h-full flex-col items-center overflow-hidden rounded-2xl bg-teal-600 px-4 pb-5 pt-0 text-center shadow-soft transition-shadow duration-500 hover:shadow-lifted"
       >
-        <span className="h-1 w-3/5 shrink-0 rounded-b-2xl bg-teal-400" aria-hidden="true" />
 
-        <div className="relative mt-5">
+        <div className="relative mt-6">
           <div
-            className="flex h-16 w-14 items-center justify-center rounded-2xl bg-teal-400 font-display text-xl font-bold text-white"
+            className="flex h-16 w-14 items-center justify-center overflow-hidden rounded-2xl bg-teal-400 font-display text-xl font-bold text-white"
             aria-hidden="true"
           >
-            {provider.initials}
+            {provider.photo ? <img src={provider.photo} alt="" className="size-full rounded-2xl object-cover" /> : provider.initials}
           </div>
           {available && (
             <span

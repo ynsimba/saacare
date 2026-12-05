@@ -41,6 +41,17 @@ model User {
   reviewsGiven    ProviderReview[]
   payoutsCreated  ProviderPayout[]  @relation("PayoutCreator")
 
+  // Écosystème : rôles internes, équipe, traçabilité, recrutement.
+  userRoles            UserRole[]
+  staffProfile         StaffProfile?
+  auditLogs            AuditLog[]
+  applications         Application[]      @relation("ApplicationCandidate")
+  applicationsOwned    Application[]      @relation("ApplicationOwner")
+  applicationsApproved Application[]      @relation("ApplicationApprover")
+  applicationEvents    ApplicationEvent[]
+  interviewsConducted  Interview[]
+  kycVerified          KycVerification[]
+
   @@index([role])
   @@map("users")
 }
@@ -116,6 +127,8 @@ model ProviderProfile {
   emergencyPhone       String    @default("") @map("emergency_phone") @db.VarChar(50)
   emergencyRelation    String    @default("") @map("emergency_relation") @db.VarChar(32)
   applicationDocuments Json?     @map("application_documents")
+  /// Photo de profil publique (data URL d'une image redimensionnée), définie par l'admin.
+  avatar               String?   @db.Text
   /// Coordonnées de versement des gains (Mobile Money / banque), saisies par le prestataire.
   payoutMethod         String    @default("mobile_money") @map("payout_method") @db.VarChar(32)
   payoutAccount        String    @default("") @map("payout_account") @db.VarChar(120)
@@ -128,6 +141,7 @@ model ProviderProfile {
   availabilitySlots ProviderAvailabilitySlot[]
   providerReviews   ProviderReview[]
   payouts           ProviderPayout[]
+  application       Application?
 
   @@index([status])
   @@index([domain])
@@ -510,4 +524,202 @@ model PlatformSetting {
   updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("platform_settings")
+}
+
+/**
+ * ============================================================================
+ * Écosystème SaaCare — Phase 0 : rôles, permissions, équipe interne, journal.
+ * ============================================================================
+ */
+
+/// Profil interne (Direction, RH, Commercial…). Les super-admins ont toutes les permissions.
+model Role {
+  id          Int       @id @default(autoincrement())
+  key         String    @unique @db.VarChar(64)
+  name        String    @db.VarChar(120)
+  description String    @default("") @db.VarChar(500)
+  isSystem    Boolean   @default(true) @map("is_system")
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id     Int    @id @default(autoincrement())
+  key    String @unique @db.VarChar(64)
+  module String @db.VarChar(64)
+  label  String @db.VarChar(255)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       Int @map("role_id")
+  permissionId Int @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// Attribution d'un profil à un membre de l'équipe. `scope` limite le périmètre (ex. branche pour un responsable de service).
+model UserRole {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  roleId    Int       @map("role_id")
+  scope     String    @default("") @db.VarChar(64)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, scope])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model StaffProfile {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @unique @map("user_id")
+  department String    @default("") @db.VarChar(64)
+  jobTitle   String    @default("") @map("job_title") @db.VarChar(120)
+  branch     String    @default("") @db.VarChar(64)
+  createdAt  DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("staff_profiles")
+}
+
+/// Journal d'activité : toute opération administrative sensible.
+model AuditLog {
+  id         Int       @id @default(autoincrement())
+  actorId    Int?      @map("actor_id")
+  action     String    @db.VarChar(64)
+  entityType String    @default("") @map("entity_type") @db.VarChar(64)
+  entityId   Int?      @map("entity_id")
+  summary    String    @default("") @db.VarChar(500)
+  meta       Json?
+  ipAddress  String?   @map("ip_address") @db.VarChar(45)
+  userAgent  String?   @map("user_agent") @db.Text
+  createdAt  DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+/**
+ * ============================================================================
+ * Phase 1 : recrutement (cycle de vie d'une candidature prestataire).
+ * submitted → screening → interview → kyc → academy → approval → activation → active
+ * (+ rejected / withdrawn). Les données saisies restent dans provider_profiles.
+ * ============================================================================
+ */
+
+model Application {
+  id                 Int       @id @default(autoincrement())
+  userId             Int       @map("user_id")
+  providerProfileId  Int?      @unique @map("provider_profile_id")
+  stage              String    @default("submitted") @db.VarChar(32)
+  stageChangedAt     DateTime? @default(now()) @map("stage_changed_at") @db.Timestamptz(3)
+  ownerId            Int?      @map("owner_id")
+  source             String    @default("site") @db.VarChar(32)
+  screeningScore     Int?      @map("screening_score")
+  screeningNotes     String?   @map("screening_notes") @db.Text
+  academyStatus      String    @default("") @map("academy_status") @db.VarChar(32)
+  academyScore       Int?      @map("academy_score")
+  academyNotes       String?   @map("academy_notes") @db.Text
+  academyCompletedAt DateTime? @map("academy_completed_at") @db.Timestamptz(3)
+  approvedById       Int?      @map("approved_by_id")
+  approvedAt         DateTime? @map("approved_at") @db.Timestamptz(3)
+  activatedAt        DateTime? @map("activated_at") @db.Timestamptz(3)
+  availableAt        DateTime? @map("available_at") @db.Timestamptz(3)
+  rejectedReason     String?   @map("rejected_reason") @db.Text
+  rejectedAt         DateTime? @map("rejected_at") @db.Timestamptz(3)
+  createdAt          DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user            User               @relation("ApplicationCandidate", fields: [userId], references: [id], onDelete: Cascade)
+  providerProfile ProviderProfile?   @relation(fields: [providerProfileId], references: [id], onDelete: SetNull)
+  owner           User?              @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  approvedBy      User?              @relation("ApplicationApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  events          ApplicationEvent[]
+  interviews      Interview[]
+  kyc             KycVerification?
+
+  @@index([stage])
+  @@index([userId])
+  @@map("applications")
+}
+
+model ApplicationEvent {
+  id            Int       @id @default(autoincrement())
+  applicationId Int       @map("application_id")
+  actorId       Int?      @map("actor_id")
+  type          String    @db.VarChar(32)
+  fromStage     String?   @map("from_stage") @db.VarChar(32)
+  toStage       String?   @map("to_stage") @db.VarChar(32)
+  note          String?   @db.Text
+  createdAt     DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actor       User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId])
+  @@map("application_events")
+}
+
+model Interview {
+  id             Int       @id @default(autoincrement())
+  applicationId  Int       @map("application_id")
+  scheduledAt    DateTime  @map("scheduled_at") @db.Timestamptz(3)
+  mode           String    @default("sur_place") @db.VarChar(32)
+  location       String    @default("") @db.VarChar(255)
+  interviewerId  Int?      @map("interviewer_id")
+  status         String    @default("planned") @db.VarChar(32)
+  score          Int?
+  recommendation String    @default("") @db.VarChar(32)
+  notes          String?   @db.Text
+  createdAt      DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  interviewer User?       @relation(fields: [interviewerId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId])
+  @@index([scheduledAt])
+  @@map("interviews")
+}
+
+model KycVerification {
+  id            Int       @id @default(autoincrement())
+  applicationId Int       @unique @map("application_id")
+  identity      String    @default("pending") @db.VarChar(16)
+  references    String    @default("pending") @db.VarChar(16)
+  background    String    @default("pending") @db.VarChar(16)
+  documents     String    @default("pending") @db.VarChar(16)
+  notes         String?   @db.Text
+  status        String    @default("pending") @db.VarChar(16)
+  verifiedById  Int?      @map("verified_by_id")
+  verifiedAt    DateTime? @map("verified_at") @db.Timestamptz(3)
+  createdAt     DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  verifiedBy  User?       @relation(fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@map("kyc_verifications")
 }

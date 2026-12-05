@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { audit } from "../audit.js";
 import { hashPassword, verifyPassword } from "../auth.js";
 import { HttpError, bool, notFound, optStr, reqStr, validate } from "../http.js";
 import { initialsOf } from "../identity.js";
+import { deleteApplicationDocuments } from "../media.js";
 import * as S from "../serializers.js";
 import { monthKey } from "../util.js";
 
@@ -27,6 +29,13 @@ const DATA_TABLES = {
   service_tariffs: "serviceTariff",
   service_requests: "serviceRequest",
   quote_requests: "quoteRequest",
+  applications: "application",
+  application_events: "applicationEvent",
+  interviews: "interview",
+  kyc_verifications: "kycVerification",
+  user_roles: "userRole",
+  staff_profiles: "staffProfile",
+  audit_logs: "auditLog",
   users: "user",
 };
 
@@ -72,6 +81,7 @@ export function registerSuperAdminRoutes(r) {
       }
       return u;
     });
+    await audit(ctx, "user.create", { entityType: "user", entityId: user.id, summary: `Compte créé : ${user.fullName} (${user.role})` });
     return [{ item: S.adminUser(user) }, 201];
   });
 
@@ -105,6 +115,19 @@ export function registerSuperAdminRoutes(r) {
       const has = await prisma.providerProfile.findUnique({ where: { userId: updated.id }, select: { id: true } });
       if (!has) await prisma.providerProfile.create({ data: { userId: updated.id, status: "pending", initials: initialsOf(updated.fullName, updated.fullName) } });
     }
+    const changed = Object.keys(patch).filter((k) => patch[k] !== user[k]);
+    if (changed.length) {
+      // Un compte qui perd l'accès à l'équipe perd aussi ses sessions ouvertes.
+      if (user.role === "admin" && updated.role !== "admin") {
+        await prisma.accessToken.deleteMany({ where: { tokenableId: user.id } });
+      }
+      await audit(ctx, "user.update", {
+        entityType: "user",
+        entityId: user.id,
+        summary: `Compte modifié : ${updated.fullName} (${changed.join(", ")})`,
+        meta: Object.fromEntries(changed.map((k) => [k, { from: user[k], to: patch[k] }])),
+      });
+    }
     return { item: S.adminUser(updated) };
   });
 
@@ -117,7 +140,10 @@ export function registerSuperAdminRoutes(r) {
       if (others < 1) throw new HttpError(422, "Impossible de supprimer le dernier super-admin.");
     }
     const snapshot = S.adminUser(user);
+    const profile = await prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { applicationDocuments: true } });
     await prisma.user.delete({ where: { id: user.id } });
+    await deleteApplicationDocuments(profile?.applicationDocuments);
+    await audit(ctx, "user.delete", { entityType: "user", entityId: null, summary: `Compte supprimé : ${snapshot.fullName} (#${snapshot.id}, ${snapshot.role})` });
     return { ok: true, item: snapshot };
   };
   r.post("/utilisateurs/:id/supprimer", deleteUser);
@@ -244,6 +270,7 @@ export function registerSuperAdminRoutes(r) {
       },
       tables,
     };
+    await audit(ctx, "data.backup", { summary: "Sauvegarde complète téléchargée" });
     const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
     return new Response(JSON.stringify(payload, (_, v) => (typeof v === "bigint" ? Number(v) : v), 2), {
       headers: {
@@ -280,6 +307,7 @@ export function registerSuperAdminRoutes(r) {
       deleted.password_reset_tokens = (await tx.passwordResetToken.deleteMany()).count;
       deleted.users = (await tx.user.deleteMany({ where: { id: { not: actorId } } })).count;
     });
+    await audit(ctx, "data.purge", { summary: "Purge complète des données", meta: deleted });
     return {
       ok: true,
       message: "Toutes les données ont été supprimées. Votre compte super-admin a été conservé.",

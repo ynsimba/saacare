@@ -2,6 +2,10 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { HttpError, bool, notFound, optDate, optInt, optStr, reqStr, validate } from "../http.js";
 import { ensureProviderIdentity } from "../identity.js";
+import { audit } from "../audit.js";
+import { resolveDocument } from "../media.js";
+import { requirePermission } from "../rbac.js";
+import { syncApplicationWithProviderStatus } from "./recruitment.js";
 import { notify } from "../notify.js";
 import { createPayoutForCompletedOrder } from "../payouts.js";
 import * as S from "../serializers.js";
@@ -188,12 +192,12 @@ export function registerAdminRoutes(r) {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     return { items: rows.map((p) => S.adminProvider(p)) };
-  });
+  }, { perm: ["providers.view", "recruitment.view"] });
 
   r.get("/prestataires/pending", async () => {
     const rows = await prisma.providerProfile.findMany({ where: { status: "pending" }, include: { user: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
     return { items: rows.map((p) => S.adminProvider(p)) };
-  });
+  }, { perm: ["providers.view", "recruitment.view"] });
 
   r.get("/prestataires/:id", async (ctx) => {
     const p = await prisma.providerProfile.findUnique({ where: { id: ctx.id() }, include: { user: true } });
@@ -203,17 +207,53 @@ export function registerAdminRoutes(r) {
       prisma.providerPayout.findMany({ where: { providerProfileId: p.id }, include: { order: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20 }),
       prisma.providerReview.findMany({ where: { providerProfileId: p.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20 }),
     ]);
+    const item = S.adminProvider(p, true);
+    const docs = p.applicationDocuments && typeof p.applicationDocuments === "object" ? p.applicationDocuments : {};
+    item.documents = Object.fromEntries(
+      await Promise.all(S.DOC_KEYS.map(async (k) => [k, await resolveDocument(docs[k], k)])),
+    );
+    const application = await prisma.application.findUnique({ where: { providerProfileId: p.id }, select: { id: true, stage: true } });
+    item.application = application;
     return {
-      item: S.adminProvider(p, true, true),
+      item,
       orders: orders.map(S.adminOrder),
       payouts: payouts.map((x) => S.payout(x)),
       reviews: reviews.map(S.review),
     };
-  });
+  }, { perm: ["providers.view", "recruitment.view"] });
+
+  /** Photo de profil publique (vitrine, app client et prestataire). Image JPEG/PNG/WebP, 600 Ko max. */
+  r.put("/prestataires/:id/avatar", async (ctx) => {
+    const data = validate(
+      z.object({
+        dataUrl: z
+          .string({ error: "Choisissez une photo." })
+          .max(820_000, "La photo est trop lourde (600 Ko maximum).")
+          .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\s]+$/, "Format accepté : JPEG, PNG ou WebP."),
+      }),
+      await ctx.body(),
+    );
+    const existing = await prisma.providerProfile.findUnique({ where: { id: ctx.id() }, include: { user: true } });
+    if (!existing) throw notFound("Prestataire introuvable.");
+    const p = await prisma.providerProfile.update({ where: { id: existing.id }, data: { avatar: data.dataUrl.replace(/\s/g, "") }, include: { user: true } });
+    await audit(ctx, "provider.avatar", { entityType: "provider", entityId: p.id, summary: `${p.user?.fullName ?? "Prestataire"} : photo de profil modifiée` });
+    return { item: S.adminProvider(p, true) };
+  }, { perm: ["providers.manage", "recruitment.approve"] });
+
+  r.delete("/prestataires/:id/avatar", async (ctx) => {
+    const existing = await prisma.providerProfile.findUnique({ where: { id: ctx.id() } });
+    if (!existing) throw notFound("Prestataire introuvable.");
+    const p = await prisma.providerProfile.update({ where: { id: existing.id }, data: { avatar: null }, include: { user: true } });
+    await audit(ctx, "provider.avatar", { entityType: "provider", entityId: p.id, summary: `${p.user?.fullName ?? "Prestataire"} : photo de profil retirée` });
+    return { item: S.adminProvider(p, true) };
+  }, { perm: ["providers.manage", "recruitment.approve"] });
 
   r.patch("/prestataires/:id/status", async (ctx) => {
     const data = validate(z.object({ status: z.enum(["approved", "rejected", "suspended", "pending", "banned"], { error: "Statut invalide." }) }), await ctx.body());
-    const existing = await prisma.providerProfile.findUnique({ where: { id: ctx.id() } });
+    // Valider = décision d'activation (recrutement) ; suspendre/bannir = gestion des prestataires.
+    if (data.status === "approved") await requirePermission(ctx, "recruitment.approve");
+    else await requirePermission(ctx, "providers.manage", "recruitment.approve");
+    const existing = await prisma.providerProfile.findUnique({ where: { id: ctx.id() }, include: { user: true } });
     if (!existing) throw notFound("Prestataire introuvable.");
     let p = await prisma.providerProfile.update({ where: { id: existing.id }, data: { status: data.status }, include: { user: true } });
     if (data.status === "approved") p = { ...(await ensureProviderIdentity(p)), user: p.user };
@@ -227,6 +267,13 @@ export function registerAdminRoutes(r) {
       };
       const [title, body] = messages[data.status];
       await notify(p.userId, { title, body, type: "account", link: "/prestataire/dashboard" });
+      await syncApplicationWithProviderStatus(ctx, existing.id, data.status);
+      await audit(ctx, "provider.status", {
+        entityType: "provider",
+        entityId: existing.id,
+        summary: `${existing.user?.fullName ?? "Prestataire"} : ${existing.status} → ${data.status}`,
+        meta: { from: existing.status, to: data.status },
+      });
     }
     return { item: S.adminProvider(p, true) };
   });
@@ -824,6 +871,11 @@ export function registerAdminRoutes(r) {
     const pairs = {};
     for (const [key, value] of Object.entries(data.settings)) {
       if (!EDITABLE_SETTINGS.includes(key)) continue;
+      if (key === "currency" && !["CDF", "USD"].includes(String(value))) throw new HttpError(422, "Devise invalide : CDF ou USD.");
+      if (key === "usd_rate") {
+        const r = Number(value);
+        if (!Number.isFinite(r) || r <= 0 || r > 100000) throw new HttpError(422, "Le taux de change doit être un nombre positif (CDF pour 1 $).");
+      }
       if (key === "commission_percent") {
         const n = Number(value);
         if (!Number.isFinite(n) || n < 0 || n > 90) throw new HttpError(422, "La commission doit être comprise entre 0 et 90 %.");

@@ -1,5 +1,6 @@
 import { arr, dateOnly, filled, iso, num } from "./util.js";
 import { serializeTrip } from "./tracking.js";
+import { hasDocument } from "./media.js";
 
 /* Utilisateur ------------------------------------------------------------- */
 
@@ -13,6 +14,7 @@ export function publicUser(user) {
     address: user.address ?? "",
     role: user.role,
     isSuperAdmin: Boolean(user.isSuperAdmin),
+    emailVerified: Boolean(user.emailVerifiedAt),
     hasPassword: filled(user.password),
     createdAt: iso(user.createdAt),
   };
@@ -20,7 +22,7 @@ export function publicUser(user) {
     const p = user.providerProfile;
     data.providerStatus = p?.status ?? "pending";
     data.providerProfile = p
-      ? { id: p.id, status: p.status, domain: p.domain, metier: p.metier, bio: p.bio, zones: arr(p.zones) }
+      ? { id: p.id, status: p.status, domain: p.domain, metier: p.metier, bio: p.bio, zones: arr(p.zones), photo: p.avatar || null }
       : null;
   }
   return data;
@@ -64,6 +66,7 @@ export function publicProvider(p, detailed = false) {
     status: p.status,
     bio: p.bio ?? "",
     fullName: p.user?.fullName ?? null,
+    photo: p.avatar || null,
   };
   if (detailed) {
     Object.assign(item, {
@@ -83,9 +86,9 @@ export function publicProvider(p, detailed = false) {
 
 /* Prestataire (back-office) ------------------------------------------------ */
 
-const DOC_KEYS = ["photo", "identity", "cv", "motivationLetter"];
+export const DOC_KEYS = ["photo", "identity", "cv", "motivationLetter"];
 
-export function adminProvider(p, detailed = false, includeDocuments = false) {
+export function adminProvider(p, detailed = false) {
   const docs = p.applicationDocuments && typeof p.applicationDocuments === "object" ? p.applicationDocuments : {};
   const u = p.user;
   const item = {
@@ -96,6 +99,7 @@ export function adminProvider(p, detailed = false, includeDocuments = false) {
     bio: p.bio,
     zones: arr(p.zones),
     reference: p.reference,
+    avatar: p.avatar || null,
     user: {
       id: u?.id ?? null,
       fullName: u?.fullName ?? null,
@@ -107,7 +111,7 @@ export function adminProvider(p, detailed = false, includeDocuments = false) {
     },
     updatedAt: iso(p.updatedAt),
     createdAt: iso(p.createdAt),
-    documentsSubmitted: Object.fromEntries(DOC_KEYS.map((k) => [k, filled(docs?.[k]?.dataUrl)])),
+    documentsSubmitted: Object.fromEntries(DOC_KEYS.map((k) => [k, hasDocument(docs?.[k])])),
   };
   if (detailed) {
     Object.assign(item, {
@@ -145,15 +149,6 @@ export function adminProvider(p, detailed = false, includeDocuments = false) {
       payoutMethod: p.payoutMethod || "mobile_money",
       payoutAccount: p.payoutAccount || "",
     });
-    if (includeDocuments) {
-      item.documents = Object.fromEntries(
-        DOC_KEYS.map((k) => {
-          const doc = docs?.[k];
-          if (!doc || !filled(doc.dataUrl)) return [k, null];
-          return [k, { name: String(doc.name ?? k), mime: String(doc.mime ?? "application/octet-stream"), dataUrl: String(doc.dataUrl) }];
-        }),
-      );
-    }
   }
   return item;
 }
@@ -175,7 +170,7 @@ export function ownProviderProfile(p) {
     trainings: arr(p.trainings),
     createdAt: iso(p.createdAt),
     updatedAt: iso(p.updatedAt),
-    documentsSubmitted: Object.fromEntries(DOC_KEYS.map((k) => [k, filled(applicationDocuments?.[k]?.dataUrl)])),
+    documentsSubmitted: Object.fromEntries(DOC_KEYS.map((k) => [k, hasDocument(applicationDocuments?.[k])])),
   };
 }
 
@@ -206,6 +201,7 @@ export function clientOrder(o, activeTrip = null) {
           reference: o.providerProfile.reference ?? null,
           phone: ["confirmee", "programmee", "en_cours"].includes(o.status) ? o.providerProfile.user?.phone ?? null : null,
           rating: num(o.providerProfile.rating) ?? 0,
+          photo: o.providerProfile.avatar || null,
         }
       : null,
     trip: serializeTrip(activeTrip),
@@ -256,6 +252,7 @@ export function adminOrder(o) {
           reference: p.reference,
           level: p.level,
           rating: num(p.rating) ?? 0,
+          photo: p.avatar || null,
         }
       : null,
     completedAt: iso(o.completedAt),
@@ -275,6 +272,7 @@ export function assignableProvider(p, preferred) {
     rating: num(p.rating) ?? 0,
     reviews: p.reviews,
     level: p.level,
+    photo: p.avatar || null,
     preferred,
   };
 }

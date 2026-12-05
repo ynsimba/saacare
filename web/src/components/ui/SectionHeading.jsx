@@ -4,23 +4,8 @@ import { motion } from "motion/react";
 import { EASE, useIsReducedMotion, viewportOnce } from "../../lib/motion";
 
 export function Eyebrow({ children, tone = "text-teal-700", className = "" }) {
-  // Teintes claires = posé sur un fond sombre : pastille translucide plutôt que blanche.
-  const onDark = /-(100|200|300)\b|paper/.test(tone);
-  return (
-    <span
-      className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 ${onDark ? "border-white/15 bg-white/8" : "border-current/15 bg-white/70"} text-[0.7rem] font-semibold uppercase tracking-[0.14em] backdrop-blur ${tone} ${className}`}
-    >
-      <motion.span
-        className="block size-1.5 rounded-full bg-gold-500"
-        initial={{ scale: 0 }}
-        whileInView={{ scale: 1 }}
-        viewport={viewportOnce}
-        transition={{ type: "spring", stiffness: 400, damping: 18 }}
-        aria-hidden="true"
-      />
-      {children}
-    </span>
-  );
+  // Repère de section en texte simple (casse normale), dans la teinte d'accent.
+  return <span className={`block w-fit text-[0.92rem] font-semibold ${tone} ${className}`}>{children}</span>;
 }
 
 export default function SectionHeading({
@@ -60,8 +45,8 @@ export default function SectionHeading({
       )}
       <Component
         variants={reduced ? undefined : item}
-        className={`text-balance font-display text-[1.65rem] font-bold leading-[1.12] tracking-[-0.015em] sm:text-4xl ${
-          invert ? "text-paper-50" : "text-ink-900"
+        className={`text-balance font-display text-[1.8rem] font-bold leading-[1.02] tracking-[-0.03em] sm:text-[2.6rem] ${
+          invert ? "text-paper-50" : "text-teal-700"
         } ${titleClassName}`}
       >
         {title}

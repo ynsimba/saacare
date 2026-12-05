@@ -5,7 +5,7 @@
  * - Push (Web Push VAPID) : affiche la notification système, relaie l'alerte à l'app ouverte
  *   (son + bandeau) et ouvre le bon écran au toucher.
  */
-const VERSION = "saacare-v2";
+const VERSION = "saacare-v3";
 const SHELL = ["/", "/login/", "/manifest.webmanifest", "/icone-192.png", "/icone-512.png"];
 
 self.addEventListener("install", (event) => {

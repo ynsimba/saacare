@@ -25,16 +25,6 @@ export default function DomainCard({ domain, index = 0 }) {
         lift={8}
         className="group relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-ink-900/8 bg-white p-3.5 shadow-soft sm:rounded-3xl sm:p-7 transition-[box-shadow,border-color] duration-500 hover:border-ink-900/12 hover:shadow-lifted"
       >
-        {/* Pastille décorative qui réagit au survol */}
-        <div
-          className={`pointer-events-none absolute -right-12 -top-12 size-28 rounded-full sm:size-40 ${theme.bgSoft} opacity-70 transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-125`}
-          aria-hidden="true"
-        />
-        {/* Liseré de marque qui se déploie en bas de carte */}
-        <span
-          className={`pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 ${theme.dot} transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-x-100`}
-          aria-hidden="true"
-        />
 
         <div className="relative">
           <div

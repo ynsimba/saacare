@@ -1,15 +1,12 @@
-// Polices de la charte, auto-hébergées, sous-ensemble latin uniquement :
-// Urbanist / Montserrat pour les titres, Poppins pour le texte et l'interface.
-import "@fontsource/urbanist/latin-600.css";
-import "@fontsource/urbanist/latin-700.css";
-import "@fontsource/urbanist/latin-800.css";
-import "@fontsource/montserrat/latin-600.css";
-import "@fontsource/montserrat/latin-700.css";
-import "@fontsource/montserrat/latin-800.css";
-import "@fontsource/poppins/latin-400.css";
-import "@fontsource/poppins/latin-500.css";
-import "@fontsource/poppins/latin-600.css";
-import "@fontsource/poppins/latin-700.css";
+// Polices auto-hébergées, sous-ensemble latin :
+// Bricolage Grotesque (variable : graisse, largeur, taille optique) pour les titres,
+// Plus Jakarta Sans pour le texte et l’interface (comme l’application).
+import "@fontsource-variable/bricolage-grotesque/opsz.css";
+import "@fontsource/plus-jakarta-sans/latin-400.css";
+import "@fontsource/plus-jakarta-sans/latin-500.css";
+import "@fontsource/plus-jakarta-sans/latin-600.css";
+import "@fontsource/plus-jakarta-sans/latin-700.css";
+import "@fontsource/plus-jakarta-sans/latin-800.css";
 import "../index.css";
 
 import Providers from "./providers";

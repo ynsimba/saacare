@@ -27,19 +27,14 @@ export default function PageHero({
   useDeclareNavTheme("light");
 
   const centered = align === "center";
-  // Surfaces claires de la charte : menthe par défaut, pêche pour les pages « orange ».
-  const toneClass =
-    tone === "coral"
-      ? "from-peach via-cream to-paper-100"
-      : "from-mint via-[#eef7f4] to-paper-100";
+  // Fond clair uni, grand titre vert, sans décor.
+  // (eyebrow et tone restent acceptés pour compatibilité, sans étiquette affichée.)
+  void eyebrow;
+  void tone;
 
   return (
     <SurfaceContext.Provider value="light">
-    <section
-      className={`relative isolate -mt-20 overflow-hidden bg-gradient-to-b ${toneClass} pt-20 text-ink-900`}
-    >
-      {/* Signature : le motif rayonnant de la charte, recoloré en vert */}
-      <div className="hero-rays pointer-events-none absolute -bottom-10 -right-20 -z-10 h-72 w-[26rem] !opacity-[0.05] sm:h-[26rem] sm:w-[38rem] lg:right-0" aria-hidden="true" />
+    <section className="relative isolate -mt-20 overflow-hidden bg-paper-100 pt-20 text-ink-900">
 
       <div
         className={`relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 ${
@@ -72,23 +67,10 @@ export default function PageHero({
             </motion.nav>
           )}
 
-          {eyebrow && (
-            <motion.span
-              initial={reduced ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.05, ease: EASE }}
-              className={`inline-flex items-center gap-2 rounded-full border border-teal-600/15 bg-white/70 px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-teal-700 backdrop-blur ${
-                centered ? "justify-center" : ""
-              }`}
-            >
-              <span className="size-1.5 rounded-full bg-gold-500" aria-hidden="true" />
-              {eyebrow}
-            </motion.span>
-          )}
 
           <h1
-            className={`mt-3 text-balance font-display font-extrabold leading-[1.02] text-ink-900 sm:mt-5 ${
-              compact ? "text-3xl sm:text-5xl lg:text-[3.4rem]" : "text-[2.4rem] sm:text-6xl lg:text-[4.2rem]"
+            className={`mt-3 text-balance font-display font-bold leading-[0.98] tracking-[-0.035em] text-teal-700 sm:mt-5 ${
+              compact ? "text-[2rem] sm:text-5xl lg:text-[3.4rem]" : "text-[2.4rem] sm:text-6xl lg:text-[4.4rem]"
             }`}
           >
             <AnimatedText text={title} as="span" className="block" delay={0.12} />

@@ -63,6 +63,14 @@ export function registerPublicRoutes(r) {
   });
 
   /* Catalogue public : pôles + grille tarifaire active (application mobile). */
+  /** Réglages publics de l'application : devise d'affichage et taux de change. */
+  r.get("/config", async () => {
+    const { allSettings } = await import("../settings.js");
+    const s = await allSettings();
+    const rate = Number(s.usd_rate);
+    return { currency: s.currency === "USD" ? "USD" : "CDF", usdRate: Number.isFinite(rate) && rate > 0 ? rate : 2800 };
+  });
+
   r.get("/catalog", async () => {
     const tariffs = await prisma.serviceTariff.findMany({
       where: { isActive: true },

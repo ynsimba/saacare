@@ -12,7 +12,7 @@ import { OutletProvider } from "@/lib/router";
  */
 export default function SpaceShell({ roles, children }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-paper-100">
+    <div className="flex min-h-dvh flex-col bg-[#f7f9f6] lg:bg-[#eef1ec]">
       <SkipLink />
       <ScrollToTop />
       <div id="main-content" className="flex-1">

@@ -63,7 +63,7 @@ const Button = forwardRef(function Button(
   const useMagnet = magnetic && magnet.active;
 
   const classes = `group relative isolate inline-flex items-center justify-center gap-2 overflow-hidden
-    rounded-full font-semibold transition-[background-color,color,box-shadow,border-color,background-position]
+    rounded-xl font-semibold transition-[background-color,color,box-shadow,border-color,background-position]
     duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] focus-visible:outline-2 focus-visible:outline-gold-500
     disabled:opacity-50 disabled:pointer-events-none shine
     ${VARIANTS[variant]} ${SIZES[size]} ${className}`;

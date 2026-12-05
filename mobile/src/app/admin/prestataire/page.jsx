@@ -1,13 +1,16 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Download, ExternalLink, FileText, X } from "lucide-react";
-import { Alert, Badge, Button, Card, Header, IconTile, Screen, Skeleton } from "@/components/ui";
+import { Briefcase, Camera, Check, ChevronRight, Download, Eye, FileText, Loader2, Mail, Phone, X } from "lucide-react";
+import { Alert, Badge, Button, Dot, Header, Screen, Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
+import { squarePhoto } from "@/lib/image";
 import { useLoad } from "@/lib/useLoad";
-import { domainOf, PROVIDER_STATUS } from "@/lib/format";
-import { success } from "@/lib/native";
+import { domainOf, initials, ORDER_STATUS, PROVIDER_STATUS, shortDate } from "@/lib/format";
+import { success, tap } from "@/lib/native";
 
 const DOCUMENTS = [
   ["photo", "Photo d’identité"],
@@ -51,6 +54,7 @@ const LABELS = {
     missions: "Missions ponctuelles",
     nuit: "Nuit",
     week: "En semaine",
+    planning: "Sur rendez-vous",
   },
   payoutMethod: { mobile_money: "Mobile Money", bank: "Virement", cash: "Espèces" },
   experience: { "moins-2": "Moins de 2 ans", "2-5": "2 à 5 ans", "plus-5": "Plus de 5 ans" },
@@ -59,19 +63,19 @@ const LABELS = {
 const SAFE_DOC = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/;
 
 function named(group, value) {
-  if (value == null || value === "") return "—";
+  if (value == null || value === "") return "";
   return LABELS[group]?.[value] || String(value);
 }
 
 function formatDate(iso) {
-  if (!iso) return "—";
+  if (!iso) return "";
   const d = new Date(String(iso).length === 10 ? `${iso}T12:00:00` : iso);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 }
 
 function experienceLabel(value) {
-  if (value == null || value === "") return "—";
+  if (value == null || value === "") return "";
   if (LABELS.experience[value]) return LABELS.experience[value];
   if (typeof value === "number" || /^\d+$/.test(String(value))) {
     const n = Number(value);
@@ -105,102 +109,232 @@ function useSafeDocument(dataUrl) {
   return parsed;
 }
 
-function Fact({ label, children }) {
+function SectionTitle({ children }) {
+  return <h2 className="-mb-1 mt-2 px-1 text-[1.05rem] font-bold text-brand-900">{children}</h2>;
+}
+
+/** Carte d'informations : une ligne par champ, les champs vides affichés « Non renseigné ». */
+function InfoCard({ rows }) {
   return (
-    <div className="rounded-2xl bg-[#F4F5F3] px-4 py-3">
-      <dt className="text-[0.7rem] font-bold uppercase tracking-[0.06em] text-ink-600">{label}</dt>
-      <dd className="mt-0.5 break-words text-[0.95rem] font-semibold">{children || "—"}</dd>
+    <dl className="divide-y divide-ink-900/[0.06] overflow-hidden rounded-[1.6rem] bg-white shadow-card">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-3">
+          <dt className="shrink-0 text-[0.82rem] text-ink-600">{label}</dt>
+          <dd className={`min-w-0 break-words text-right text-[0.9rem] ${value ? "font-semibold text-ink-900" : "text-ink-900/40"}`}>{value || "Non renseigné"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Chips({ label, items }) {
+  return (
+    <div>
+      <p className="mb-1.5 px-1 text-[0.8rem] font-semibold text-ink-600">{label}</p>
+      {items?.length ? (
+        <ul className="flex flex-wrap gap-2">
+          {items.map((item) => (
+            <li key={item} className="rounded-full bg-white px-3 py-1.5 text-[0.82rem] font-semibold text-brand-800 ring-1 ring-ink-900/[0.08]">
+              {item}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-1 text-[0.85rem] text-ink-900/40">Non renseigné</p>
+      )}
     </div>
   );
 }
 
-function Section({ title, children }) {
+/** Type de fichier : icône, couleur et libellé court (PDF, JPG, PNG, WEBP). */
+const FILE_TYPES = {
+  "application/pdf": { label: "PDF", color: "#D93A3A" },
+  "image/jpeg": { label: "JPG", color: "#E8890C" },
+  "image/png": { label: "PNG", color: "#0F8A5F" },
+  "image/webp": { label: "WEBP", color: "#2F6FD6" },
+};
+
+function fileType(mime = "") {
+  return FILE_TYPES[mime] || { label: (mime.split("/")[1] || "Fichier").toUpperCase(), color: "#5B6B63" };
+}
+
+/** Icône de fichier : feuille à coin plié et bandeau coloré portant l'extension (PDF, JPG, PNG, WEBP). */
+function FileTypeIcon({ label, color }) {
+  const small = label.length > 3;
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-extrabold tracking-tight">{title}</h2>
-      {children}
-    </section>
+    <svg viewBox="0 0 40 48" className="h-11 w-9 shrink-0" aria-hidden="true">
+      <path d="M6 1h20l13 13v29a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z" fill="#fff" stroke="#D7DED9" strokeWidth="1.5" />
+      <path d="M26 1v9a4 4 0 0 0 4 4h9" fill="#EEF2EF" stroke="#D7DED9" strokeWidth="1.5" strokeLinejoin="round" />
+      <rect x="0" y="24" width="32" height="15" rx="3" fill={color} />
+      <text x="16" y="34.6" textAnchor="middle" fill="#fff" fontSize={small ? 7.5 : 9} fontWeight="800" fontFamily="inherit" letterSpacing="0.3">
+        {label}
+      </text>
+    </svg>
   );
 }
 
-function Chips({ items }) {
-  if (!items?.length) return <p className="text-sm text-ink-600">—</p>;
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {items.map((item) => (
-        <li key={item} className="rounded-full bg-[#F4F5F3] px-3 py-1 text-sm font-semibold">
-          {item}
-        </li>
-      ))}
-    </ul>
+/** Visionneuse plein écran dans l'app : image ou PDF, fermeture par bouton, fond ou Échap. */
+function DocumentViewer({ title, safe, name, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const isPdf = safe.mime === "application/pdf";
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex flex-col bg-ink-900/85 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="flex items-center gap-3 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] text-white" onClick={(e) => e.stopPropagation()}>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold">{title}</p>
+          <p className="truncate text-[0.78rem] text-white/70">{name}</p>
+        </div>
+        <a href={safe.url} download={name || title} className="pressable grid size-10 place-items-center rounded-full bg-white/12 ring-1 ring-white/20" aria-label={`Télécharger ${title}`}>
+          <Download className="size-4" aria-hidden="true" />
+        </a>
+        <button type="button" onClick={onClose} className="pressable grid size-10 place-items-center rounded-full bg-white text-ink-900" aria-label="Fermer">
+          <X className="size-5" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+        {isPdf ? (
+          <iframe title={title} src={safe.url} className="h-full w-full max-w-4xl rounded-2xl bg-white" />
+        ) : (
+          <img src={safe.url} alt={title} className="max-h-full max-w-full rounded-2xl bg-white object-contain" />
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
+/**
+ * Photo de profil publique du prestataire, modifiable par l'admin. Elle s'affiche dans la vitrine,
+ * l'app client et l'espace prestataire. Sans photo de profil, on montre la photo d'identité du dossier.
+ */
+function AvatarPicker({ providerId, name, avatar, fallback, onChange, onError }) {
+  const input = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const shown = avatar || fallback;
+
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    onError("");
+    try {
+      const dataUrl = await squarePhoto(file);
+      const res = await api.setProviderAvatar(providerId, dataUrl);
+      onChange(res.item?.avatar || dataUrl);
+      success();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm("Retirer la photo de profil ? La vitrine affichera les initiales.")) return;
+    setBusy(true);
+    onError("");
+    try {
+      await api.removeProviderAvatar(providerId);
+      onChange("");
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="relative shrink-0">
+      {shown ? (
+        <img src={shown} alt={`Photo de ${name}`} className="size-[4.5rem] rounded-full object-cover ring-2 ring-leaf-400/70" />
+      ) : (
+        <span className="grid size-[4.5rem] place-items-center rounded-full bg-white/15 text-[1.4rem] font-extrabold ring-2 ring-leaf-400/70" aria-hidden="true">
+          {initials(name)}
+        </span>
+      )}
+      {busy && (
+        <span className="absolute inset-0 grid place-items-center rounded-full bg-ink-900/55">
+          <Loader2 className="size-5 animate-spin" aria-label="Envoi en cours" />
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        disabled={busy}
+        className="pressable absolute -bottom-1 -right-1 grid size-8 place-items-center rounded-full bg-white text-brand-800 shadow-md ring-2 ring-brand-900/40"
+        aria-label={avatar ? "Changer la photo de profil" : "Ajouter une photo de profil"}
+        title={avatar ? "Changer la photo de profil" : "Ajouter une photo de profil"}
+      >
+        <Camera className="size-4" aria-hidden="true" />
+      </button>
+      {avatar && !busy && (
+        <button
+          type="button"
+          onClick={remove}
+          className="pressable absolute -left-1 -top-1 grid size-6 place-items-center rounded-full bg-white/90 text-coral-800 shadow ring-1 ring-ink-900/10"
+          aria-label="Retirer la photo de profil"
+          title="Retirer la photo de profil"
+        >
+          <X className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={pick} />
+    </div>
+  );
+}
+
+/** Ligne de la liste des pièces : icône du type, nom du fichier, Afficher et Télécharger. */
 function DocumentCard({ title, doc }) {
   const safe = useSafeDocument(doc?.dataUrl);
   const blocked = Boolean(doc?.dataUrl) && !safe;
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const type = fileType(safe?.mime);
 
   return (
-    <article className="overflow-hidden rounded-[1.6rem] bg-white shadow-card">
-      <div className="flex items-start justify-between gap-3 p-4">
-        <div className="min-w-0">
-          <h3 className="font-extrabold">{title}</h3>
-          <p className="mt-0.5 truncate text-sm text-ink-600">{doc?.name || (doc?.dataUrl ? "Fichier joint" : "Non fourni")}</p>
+    <li className="flex items-center gap-3 px-4 py-3">
+      {safe ? (
+        <FileTypeIcon label={type.label} color={type.color} />
+      ) : (
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-flame-100 text-flame-500" aria-hidden="true">
+          <FileText className="size-5" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[0.92rem] font-bold text-brand-900">{title}</p>
+        <p className={`truncate text-[0.78rem] ${safe ? "text-ink-600" : "font-semibold text-flame-500"}`}>
+          {safe ? `${doc?.name || "Fichier joint"} · ${type.label}` : blocked ? "Format bloqué par sécurité" : "Non fourni"}
+        </p>
+      </div>
+      {safe && (
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={() => setOpen(true)} className="pressable flex h-9 items-center gap-1.5 rounded-full bg-leaf-100 px-3 text-[0.8rem] font-semibold text-brand-800" aria-label={`Afficher ${title}`}>
+            <Eye className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Afficher</span>
+          </button>
+          <a href={safe.url} download={doc.name || title} className="pressable grid size-9 place-items-center rounded-full bg-paper text-brand-700" aria-label={`Télécharger ${title}`}>
+            <Download className="size-4" aria-hidden="true" />
+          </a>
         </div>
-        {safe && (
-          <div className="flex shrink-0 gap-2">
-            <a
-              href={safe.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="pressable grid size-11 place-items-center rounded-2xl bg-[#F4F5F3]"
-              aria-label={`Ouvrir ${title}`}
-            >
-              <ExternalLink className="size-4" aria-hidden="true" />
-            </a>
-            <a
-              href={safe.url}
-              download={doc.name || title}
-              className="pressable grid size-11 place-items-center rounded-2xl bg-[#F4F5F3]"
-              aria-label={`Télécharger ${title}`}
-            >
-              <Download className="size-4" aria-hidden="true" />
-            </a>
-          </div>
-        )}
-      </div>
-      <div className="px-4 pb-4">
-        {blocked ? (
-          <p className="rounded-2xl bg-coral-100 px-4 py-3 text-sm font-medium text-coral-800" role="alert">
-            Format non reconnu. Cette pièce est bloquée par sécurité.
-          </p>
-        ) : !safe ? (
-          <p className="rounded-2xl border border-dashed border-ink-900/15 px-4 py-6 text-center text-sm text-ink-600">Document non fourni</p>
-        ) : safe.mime.startsWith("image/") ? (
-          <img src={safe.url} alt={title} className="mx-auto max-h-80 w-full rounded-2xl object-contain" />
-        ) : safe.mime === "application/pdf" ? (
-          <iframe title={title} src={safe.url} className="h-80 w-full rounded-2xl bg-[#F4F5F3]" />
-        ) : (
-          <div className="flex flex-col items-center gap-2 rounded-2xl bg-[#F4F5F3] px-4 py-8 text-ink-600">
-            <FileText className="size-8" aria-hidden="true" />
-            <p className="text-sm">Ouvrez ou téléchargez le fichier pour le lire.</p>
-          </div>
-        )}
-      </div>
-    </article>
+      )}
+      {open && safe && <DocumentViewer title={title} safe={safe} name={doc?.name} onClose={close} />}
+    </li>
   );
 }
 
 function Dossier() {
   const router = useRouter();
   const id = useSearchParams().get("id");
-  const { data, error, loading } = useLoad(
-    () => (id ? api.adminProvider(id) : Promise.reject(new Error("Dossier introuvable."))),
-    [id],
-  );
+  const { data, error, loading } = useLoad(() => (id ? api.adminProvider(id) : Promise.reject(new Error("Dossier introuvable."))), [id]);
   const [busy, setBusy] = useState("");
   const [actionError, setActionError] = useState("");
   const item = data?.item;
+  const orders = data?.orders || [];
   const docs = item?.documents || {};
   const provided = DOCUMENTS.filter(([key]) => docs[key]?.dataUrl).length;
   const domain = domainOf(item?.domain, item?.domain);
@@ -210,6 +344,8 @@ function Dossier() {
   const languages = Array.isArray(item?.languages) ? item.languages.filter(Boolean) : [];
   const skills = Array.isArray(item?.skills) ? item.skills.filter(Boolean) : [];
   const photo = docs.photo?.dataUrl && SAFE_DOC.test(docs.photo.dataUrl) && docs.photo.dataUrl.startsWith("data:image/") ? docs.photo.dataUrl : "";
+  const [avatarOverride, setAvatarOverride] = useState(undefined); // undefined = valeur du serveur
+  const avatar = avatarOverride === undefined ? item?.avatar || "" : avatarOverride;
 
   const decide = async (next) => {
     if (!item) return;
@@ -229,112 +365,171 @@ function Dossier() {
   if (loading) return <Skeleton rows={4} />;
   if (!item) return <Alert>{error || "Dossier introuvable."}</Alert>;
 
+  const name = composed || item.user?.fullName || "Prestataire";
+
   return (
-    <div className="flex flex-col gap-6">
-      <Card className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      {/* Bureau : identité et pièces à gauche (fixe), informations à droite. */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-6">
+      <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
+      {/* Identité : photo du dossier, statut, chiffres clés et contact. */}
+      <section className="hero-shell rounded-[2rem] p-5 text-white">
         <div className="flex items-center gap-4">
-          {photo ? (
-            <img src={photo} alt="" className="size-16 shrink-0 rounded-[1.35rem] object-cover" />
-          ) : (
-            <IconTile icon={domain.icon} size="lg" />
-          )}
+          <AvatarPicker providerId={item.id} name={name} avatar={avatar} fallback={photo} onChange={setAvatarOverride} onError={setActionError} />
           <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="truncate text-[1.15rem] font-extrabold tracking-tight">{composed || item.user?.fullName}</h2>
-              <Badge tone={status.tone}>{status.label}</Badge>
+            <h2 className="text-[1.2rem] font-bold leading-tight">{name}</h2>
+            <p className="mt-0.5 truncate text-[0.85rem] text-white/75">{item.metier || domain.name}</p>
+            <div className="mt-2">
+              <Badge tone={item.status === "pending" ? "bg-flame-500 text-white" : item.status === "approved" ? "bg-leaf-500 text-white" : "bg-white/15 text-white ring-1 ring-white/25"}>{status.label}</Badge>
             </div>
-            <p className="mt-0.5 truncate text-[0.95rem] font-semibold text-brand-700">{item.metier || domain.name}</p>
-            <p className="mt-0.5 text-sm text-ink-600">
-              Candidature du {formatDate(item.createdAt)}
-              {item.reference ? ` · ${item.reference}` : ""}
-            </p>
           </div>
         </div>
-        <p className="text-sm font-semibold text-ink-600">
-          {provided} / {DOCUMENTS.length} pièces jointes au dossier.
+        <dl className="mt-5 grid grid-cols-3 gap-2 border-t border-white/15 pt-4">
+          {[
+            ["Pièces", `${provided} / ${DOCUMENTS.length}`],
+            ["Note", item.rating ? `${Number(item.rating).toFixed(1)} ★` : "–"],
+            ["Missions", item.missions ?? 0],
+          ].map(([k, v]) => (
+            <div key={k} className="flex min-w-0 flex-col-reverse rounded-2xl bg-white/[0.07] p-2.5 ring-1 ring-white/10">
+              <dt className="text-[0.68rem] text-white/70">{k}</dt>
+              <dd className="truncate text-[1rem] font-bold tabular-nums">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-[0.75rem] text-white/65">
+          Candidature du {formatDate(item.createdAt) || "—"}
+          {item.reference ? `, réf. ${item.reference}` : ""}
         </p>
-      </Card>
+        {(item.user?.phone || item.user?.email) && (
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {item.user?.phone && (
+              <a href={`tel:${item.user.phone}`} className="pressable flex h-11 items-center justify-center gap-2 rounded-full bg-white text-[0.88rem] font-semibold text-brand-800">
+                <Phone className="size-4" aria-hidden="true" />
+                Appeler
+              </a>
+            )}
+            {item.user?.email && (
+              <a href={`mailto:${item.user.email}`} className="pressable flex h-11 items-center justify-center gap-2 rounded-full bg-white/12 text-[0.88rem] font-semibold ring-1 ring-white/20">
+                <Mail className="size-4" aria-hidden="true" />
+                E-mail
+              </a>
+            )}
+          </div>
+        )}
+      </section>
 
       <Alert>{actionError}</Alert>
 
-      <Section title="Pièces fournies">
-        <div className="grid gap-4 lg:grid-cols-2">
-          {DOCUMENTS.map(([key, title]) => (
-            <DocumentCard key={key} title={title} doc={docs[key]} />
-          ))}
-        </div>
-      </Section>
+      <SectionTitle>Pièces du dossier</SectionTitle>
+      <ul className="divide-y divide-ink-900/[0.06] overflow-hidden rounded-[1.6rem] bg-white shadow-card lg:rounded-2xl">
+        {DOCUMENTS.map(([key, title]) => (
+          <DocumentCard key={key} title={title} doc={docs[key]} />
+        ))}
+      </ul>
 
-      <Section title="Identité">
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <Fact label="Nom">{item.lastName}</Fact>
-          <Fact label="Post-nom">{item.middleName}</Fact>
-          <Fact label="Prénom">{item.firstName}</Fact>
-          <Fact label="Genre">{named("gender", item.gender)}</Fact>
-          <Fact label="État civil">{named("maritalStatus", item.maritalStatus)}</Fact>
-          <Fact label="Lieu de naissance">{item.birthPlace}</Fact>
-          <Fact label="Date de naissance">{formatDate(item.birthDate)}</Fact>
-          <Fact label="Religion">{named("religion", item.religion)}</Fact>
-        </dl>
-      </Section>
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+      <SectionTitle>Identité</SectionTitle>
+      <InfoCard
+        rows={[
+          ["Nom", item.lastName],
+          ["Post-nom", item.middleName],
+          ["Prénom", item.firstName],
+          ["Genre", named("gender", item.gender)],
+          ["État civil", named("maritalStatus", item.maritalStatus)],
+          ["Né(e) à", item.birthPlace],
+          ["Date de naissance", formatDate(item.birthDate)],
+          ["Religion", named("religion", item.religion)],
+        ]}
+      />
 
-      <Section title="Pièce d’identité">
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <Fact label="Type">{named("idType", item.idType)}</Fact>
-          <Fact label="Délivrée le">{formatDate(item.idIssuedAt)}</Fact>
-          <Fact label="Expire le">{formatDate(item.idExpiresAt)}</Fact>
-        </dl>
-      </Section>
+      <SectionTitle>Pièce d’identité</SectionTitle>
+      <InfoCard
+        rows={[
+          ["Type", named("idType", item.idType)],
+          ["Délivrée le", formatDate(item.idIssuedAt)],
+          ["Expire le", formatDate(item.idExpiresAt)],
+        ]}
+      />
 
-      <Section title="Coordonnées">
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <Fact label="E-mail">{item.user?.email}</Fact>
-          <Fact label="Téléphone">{item.user?.phone}</Fact>
-          <Fact label="Commune">{item.user?.commune}</Fact>
-          <Fact label="Adresse">{item.user?.address}</Fact>
-        </dl>
-      </Section>
+      <SectionTitle>Coordonnées</SectionTitle>
+      <InfoCard
+        rows={[
+          ["E-mail", item.user?.email],
+          ["Téléphone", item.user?.phone],
+          ["Commune", item.user?.commune],
+          ["Adresse", item.user?.address],
+        ]}
+      />
 
-      <Section title="Contact d’urgence">
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <Fact label="Nom">{item.emergencyName}</Fact>
-          <Fact label="Téléphone">{item.emergencyPhone}</Fact>
-          <Fact label="Relation">{named("emergencyRelation", item.emergencyRelation)}</Fact>
-        </dl>
-      </Section>
+      <SectionTitle>Contact d’urgence</SectionTitle>
+      <InfoCard
+        rows={[
+          ["Nom", item.emergencyName],
+          ["Téléphone", item.emergencyPhone],
+          ["Relation", named("emergencyRelation", item.emergencyRelation)],
+        ]}
+      />
 
-      <Section title="Candidature">
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <Fact label="Pôle">{domain.name}</Fact>
-          <Fact label="Métier">{item.metier}</Fact>
-          <Fact label="Expérience">{experienceLabel(item.experience)}</Fact>
-          <Fact label="Disponibilité">{named("availability", item.availability)}</Fact>
-          <Fact label="Paiement">{named("payoutMethod", item.payoutMethod)}</Fact>
-          <Fact label="Compte de paiement">{item.payoutAccount}</Fact>
-        </dl>
-        {item.bio && <p className="whitespace-pre-wrap rounded-2xl bg-white p-4 text-sm leading-relaxed shadow-card">{item.bio}</p>}
-        <div>
-          <p className="mb-2 text-[0.7rem] font-bold uppercase tracking-[0.06em] text-ink-600">Zones</p>
-          <Chips items={zones} />
-        </div>
-        <div>
-          <p className="mb-2 text-[0.7rem] font-bold uppercase tracking-[0.06em] text-ink-600">Langues</p>
-          <Chips items={languages} />
-        </div>
-        <div>
-          <p className="mb-2 text-[0.7rem] font-bold uppercase tracking-[0.06em] text-ink-600">Compétences</p>
-          <Chips items={skills} />
-        </div>
-      </Section>
+      <SectionTitle>Candidature</SectionTitle>
+      <InfoCard
+        rows={[
+          ["Pôle", domain.name],
+          ["Métier", item.metier],
+          ["Expérience", experienceLabel(item.experience)],
+          ["Disponibilité", named("availability", item.availability)],
+          ["Paiement", named("payoutMethod", item.payoutMethod)],
+          ["Compte de paiement", item.payoutAccount],
+        ]}
+      />
+      {item.bio && <p className="whitespace-pre-wrap rounded-[1.6rem] bg-white p-4 text-[0.9rem] leading-relaxed text-ink-900/80 shadow-card">{item.bio}</p>}
+      <div className="flex flex-col gap-3 rounded-[1.6rem] bg-white/60 p-4 ring-1 ring-ink-900/[0.06]">
+        <Chips label="Zones d’intervention" items={zones} />
+        <Chips label="Langues" items={languages} />
+        <Chips label="Compétences" items={skills} />
+      </div>
 
+      {orders.length > 0 && (
+        <>
+          <SectionTitle>Missions récentes</SectionTitle>
+          <ul className="divide-y divide-ink-900/[0.06] overflow-hidden rounded-[1.6rem] bg-white shadow-card">
+            {orders.slice(0, 5).map((o) => {
+              const d = domainOf(o.domain, o.domain);
+              return (
+                <li key={o.id}>
+                  <Link href={`/admin/commande/?id=${o.id}`} onClick={() => tap()} className="pressable flex items-center gap-3 px-4 py-3.5">
+                    <Dot icon={d.icon || Briefcase} size="size-10" tone="bg-leaf-100 text-brand-700" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[0.92rem] font-semibold text-brand-900">{o.metier || d.name}</span>
+                      <span className="block truncate text-[0.76rem] text-ink-600">
+                        {o.client?.fullName || "Client"}
+                        {o.desiredDate ? `, le ${shortDate(o.desiredDate)}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[0.72rem] font-semibold text-brand-700">{ORDER_STATUS[o.status]?.label || o.status}</span>
+                    <ChevronRight className="size-4 shrink-0 text-ink-900/30" aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      </div>
+      </div>
+
+      {/* Décision : toujours à portée, au-dessus de la barre d'onglets. */}
       {item.status === "pending" && (
-        <div className="grid grid-cols-2 gap-3">
-          <Button variant="outline" loading={busy === "rejected"} disabled={!!busy} onClick={() => decide("rejected")}>
-            <X className="size-5" aria-hidden="true" /> Refuser
-          </Button>
-          <Button loading={busy === "approved"} disabled={!!busy} onClick={() => decide("approved")}>
-            <Check className="size-5" aria-hidden="true" /> Valider
-          </Button>
+        <div className="sticky bottom-[calc(var(--safe-bottom)+5.25rem)] z-20 -mx-5 mt-2 bg-gradient-to-t from-paper via-paper/90 to-transparent px-5 pb-1 pt-5 lg:bottom-6 lg:mx-0 lg:px-0">
+          <div className="grid grid-cols-2 gap-3">
+            <Button variant="outline" loading={busy === "rejected"} disabled={!!busy} onClick={() => decide("rejected")} icon={X} iconAnim="">
+              Refuser
+            </Button>
+            <Button variant="solid" loading={busy === "approved"} disabled={!!busy} onClick={() => decide("approved")} icon={Check} iconAnim="icon-draw">
+              Valider
+            </Button>
+          </div>
         </div>
       )}
     </div>

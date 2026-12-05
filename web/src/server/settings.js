@@ -7,9 +7,14 @@ export const EDITABLE_SETTINGS = [
   "support_phone",
   "company_name",
   "commission_percent",
+  "currency",
+  "usd_rate",
 ];
 
 export const DEFAULT_SETTINGS = {
+  // Devise d'affichage : les montants restent stockés en francs congolais (CDF).
+  currency: "CDF",
+  usd_rate: "2800",
   mobile_money_number: "+243816483538",
   support_email: "hello@saacare.com",
   support_phone: "+243 816 483 538",

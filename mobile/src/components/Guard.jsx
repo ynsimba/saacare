@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Loader2, X } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import { useSession, homeFor } from "@/lib/session";
 import { notificationsFor } from "@/lib/api";
 import { appLink } from "@/lib/format";
@@ -41,10 +41,13 @@ function AlertToast({ alert, onOpen, onClose }) {
 
 export function Splash() {
   return (
-    <div className="hero-bg grid min-h-dvh place-items-center">
-      <div className="flex flex-col items-center gap-4 text-white">
-        <img src="/icone-512.png" alt="" className="size-20 rounded-3xl bg-white p-2 shadow-xl" />
-        <Loader2 className="size-5 animate-spin opacity-70" aria-label="Chargement" />
+    <div className="grid min-h-dvh place-items-center bg-white px-8" role="status" aria-live="polite">
+      <div className="splash-logo flex w-full max-w-[15rem] flex-col items-center">
+        <img src="/logo.png" alt="SaaCare" width={1400} height={322} className="h-auto w-full" />
+        <div className="mt-8 h-1 w-28 overflow-hidden rounded-full bg-brand-900/[0.08]" aria-hidden="true">
+          <div className="splash-bar h-full w-2/5 rounded-full bg-gradient-to-r from-brand-600 to-flame-500" />
+        </div>
+        <span className="sr-only">Chargement</span>
       </div>
     </div>
   );
@@ -125,7 +128,10 @@ export default function Guard({ role, children, tabbar = true }) {
   if (!ready || !allowed) return <Splash />;
   return (
     <>
-      <div className={tabbar ? "lg:pl-72" : ""}>{children}</div>
+      {/* Bureau : contenu dans un panneau flottant arrondi, à droite de la barre latérale. */}
+      <div className={tabbar ? "lg:py-4 lg:pl-[var(--sidebar-space,18rem)] lg:pr-4 lg:transition-[padding] lg:duration-300" : ""}>
+        <div className={tabbar ? "lg:min-h-[calc(100dvh-2rem)] lg:rounded-[1.6rem] lg:bg-[#f7f9f6] lg:ring-1 lg:ring-ink-900/[0.05]" : ""}>{children}</div>
+      </div>
       {tabbar && <TabBar role={user.role} badge={unread} />}
       <AlertToast
         alert={alert}

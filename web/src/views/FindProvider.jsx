@@ -335,7 +335,7 @@ export default function FindProvider() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Métier, compétence, commune ou référence…"
-                className="min-h-12 w-full rounded-full border border-ink-900/15 bg-white pl-10 pr-3 text-sm text-ink-900 outline-none focus:border-teal-600"
+                className="min-h-12 w-full rounded-xl border border-ink-900/12 bg-white pl-10 pr-3 text-sm text-ink-900 outline-none focus:border-teal-600"
               />
             </div>
             <select
@@ -514,7 +514,7 @@ export default function FindProvider() {
 }
 
 const selectClass =
-  "w-full cursor-pointer rounded-full border border-ink-900/15 bg-white px-3 py-2.5 text-sm text-ink-900 outline-none focus:border-teal-600";
+  "w-full cursor-pointer rounded-xl border border-ink-900/12 bg-white px-3 py-2.5 text-sm text-ink-900 outline-none focus:border-teal-600";
 
 function Group({ label, children }) {
   return (

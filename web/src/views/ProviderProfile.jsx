@@ -110,10 +110,10 @@ export default function ProviderProfile() {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
               <div
-                className={`grid size-16 shrink-0 place-items-center rounded-2xl ${theme.bg} font-display text-2xl font-bold text-white`}
+                className={`grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl ${theme.bg} font-display text-2xl font-bold text-white`}
                 aria-hidden="true"
               >
-                {provider.initials}
+                {provider.photo ? <img src={provider.photo} alt="" className="size-full object-cover" /> : provider.initials}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold tracking-wide text-navy-500">{provider.reference}</p>

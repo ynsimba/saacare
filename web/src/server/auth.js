@@ -88,6 +88,23 @@ export async function revokeOtherTokens(userId, keepTokenId) {
   });
 }
 
+/** Sessions ouvertes (jetons) d'un utilisateur, sans jamais exposer le jeton. */
+export async function listSessions(userId, currentTokenId = null) {
+  const rows = await prisma.accessToken.findMany({
+    where: { tokenableId: userId, tokenableType: TOKENABLE_TYPE, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+    select: { id: true, name: true, lastUsedAt: true, createdAt: true, expiresAt: true },
+  });
+  return rows.map((t) => ({
+    id: t.id,
+    device: t.name === "mobile" ? "Application mobile" : "Navigateur web",
+    lastUsedAt: t.lastUsedAt,
+    createdAt: t.createdAt,
+    expiresAt: t.expiresAt,
+    current: t.id === currentTokenId,
+  }));
+}
+
 /* Garde-fous de rôle ---------------------------------------------------- */
 
 export function requireRole(ctx, ...roles) {

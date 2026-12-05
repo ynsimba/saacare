@@ -213,6 +213,27 @@ export async function enablePush(role) {
   await webSubscribe(role, cfg);
 }
 
+/**
+ * Demande seulement l'autorisation (onboarding, avant connexion) : aucun abonnement ici.
+ * Une fois connecté, syncPush() abonne l'appareil si l'autorisation est accordée.
+ * Renvoie "granted", "denied" ou "unsupported".
+ */
+export async function requestPushPermission() {
+  try {
+    if (native()) {
+      const { PushNotifications } = await import("@capacitor/push-notifications");
+      let { receive } = await PushNotifications.checkPermissions();
+      if (receive !== "granted") receive = (await PushNotifications.requestPermissions()).receive;
+      return receive === "granted" ? "granted" : "denied";
+    }
+    if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
+    if (Notification.permission === "granted") return "granted";
+    return (await Notification.requestPermission()) === "granted" ? "granted" : "denied";
+  } catch {
+    return "denied";
+  }
+}
+
 /** Désabonne cet appareil (préférence mémorisée : pas de réabonnement automatique). */
 export async function disablePush(role) {
   setUserDisabled(true);

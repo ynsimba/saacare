@@ -88,7 +88,7 @@ export default function SaaTrust() {
                       <ProcessIcon name={step.icon} className="size-5" />
                     </span>
                     <span>
-                      <span className="block text-xs font-bold tracking-[0.16em] text-gold-700">ÉTAPE {step.number}</span>
+                      <span className="block text-[0.8rem] font-semibold text-gold-700">Étape {Number(step.number)} sur 7</span>
                       <span className="block font-display text-xl font-bold text-ink-900">{step.title}</span>
                     </span>
                   </div>
@@ -115,11 +115,10 @@ export default function SaaTrust() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading eyebrow="Trois niveaux" title={<span id="levels-heading">Vérifié, Certifié, Élite</span>} subtitle="Le niveau d'un agent s'affiche sur son profil, toujours écrit en toutes lettres." />
           <Stagger className="snap-row mt-6 grid grid-cols-1 gap-4 sm:mt-10 md:grid-cols-3" stagger={0.1}>
-            {certificationLevels.map((level, i) => (
+            {certificationLevels.map((level) => (
               <RevealItem key={level.name} variant="up" className="flex h-full flex-col gap-4 rounded-2xl border border-ink-900/8 bg-paper-100 p-6">
                 <div className="flex items-center justify-between">
                   <Badge label={level.name} size="md" />
-                  <span className="font-display text-3xl font-bold text-teal-100">0{i + 1}</span>
                 </div>
                 <p className="text-sm leading-relaxed text-ink-900">{level.criteria}</p>
               </RevealItem>

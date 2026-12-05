@@ -76,7 +76,7 @@ export default function About() {
         <section className="bg-paper-100 py-8 sm:py-16" aria-labelledby="problem-heading">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <Reveal variant="up" className="max-w-3xl">
-              <span className="inline-flex items-center gap-2 rounded-md bg-coral-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-coral-800">
+              <span className="inline-flex items-center gap-2 text-[0.92rem] font-semibold text-coral-700">
                 <AlertTriangle className="size-3.5" aria-hidden="true" />
                 Le constat
               </span>

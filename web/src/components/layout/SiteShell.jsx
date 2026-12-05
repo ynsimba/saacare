@@ -20,7 +20,7 @@ export default function SiteShell({ children }) {
       <BackToTop />
       <SupportCTA />
       <ScrollToTop />
-      <main id="main-content" className="flex-1 pt-[calc(4rem+env(safe-area-inset-top))] sm:pt-20">
+      <main id="main-content" className="site-main flex-1 pt-[calc(4rem+env(safe-area-inset-top))] sm:pt-20">
         <PageTransition key={pathname}>{children}</PageTransition>
       </main>
       <Footer />

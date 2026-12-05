@@ -1,204 +1,147 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useNavigate, useOutletContext } from "@/lib/router";
-import { Ban, PauseCircle, PlayCircle } from "lucide-react";
-import Seo from "../../lib/Seo";
-import { api } from "../../lib/api";
-import { DeskAlert, DeskEmpty, DeskHeading, initials } from "../../components/admin/DeskUI";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronRight, Search, Users } from "lucide-react";
+import { Alert, Badge, Content, Empty, Hero, Segmented, Skeleton } from "@/app-ui/components/ui";
+import { api } from "@/app-ui/lib/api";
+import { useLoad } from "@/app-ui/lib/useLoad";
+import { useSession } from "@/app-ui/lib/session";
+import { domainOf, PROVIDER_STATUS, timeAgo } from "@/app-ui/lib/format";
+import { tap } from "@/app-ui/lib/native";
 
-const STATUS = {
-  pending: { label: "En attente", tone: "bg-desk-butter" },
-  approved: { label: "Approuvé", tone: "bg-desk-mint" },
-  rejected: { label: "Refusé", tone: "bg-desk-pink" },
-  suspended: { label: "Désactivé", tone: "bg-desk-lilac" },
-  banned: { label: "Banni", tone: "bg-desk-pink" },
-};
+const FILTERS = [
+  { value: "all", label: "Tous", match: () => true },
+  { value: "approved", label: "Validés", match: (s) => s === "approved" },
+  { value: "pending", label: "À valider", match: (s) => s === "pending" },
+  { value: "inactive", label: "Inactifs", match: (s) => ["suspended", "rejected", "banned"].includes(s) },
+];
 
-const FILTERS = [{ key: "all", label: "Tous" }, ...Object.entries(STATUS).map(([key, s]) => ({ key, label: s.label }))];
+const norm = (v) =>
+  String(v || "")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
 
-const cellBase = "bg-desk-canvas px-3 py-3 align-middle transition-colors duration-200 group-hover:bg-desk-mint/55";
-
+/** Liste de tous les prestataires (validés, candidats, inactifs), avec recherche — design de l'application. */
 export default function AdminProviders() {
-  const navigate = useNavigate();
-  const { query = "" } = useOutletContext() || {};
-  const [items, setItems] = useState([]);
-  const [error, setError] = useState("");
+  const router = useRouter();
+  const { user } = useSession();
+  const { data, error, loading } = useLoad(() => api.adminProviders());
   const [filter, setFilter] = useState("all");
-  const [busyId, setBusyId] = useState(null);
+  const [query, setQuery] = useState("");
+  const all = data?.items || [];
 
-  useEffect(() => {
-    api
-      .adminPrestataires()
-      .then((data) => setItems(data.items || []))
-      .catch((err) => setError(err.message || "Chargement impossible."));
-  }, []);
+  const items = useMemo(() => {
+    const f = FILTERS.find((x) => x.value === filter) || FILTERS[0];
+    const needle = norm(query.trim());
+    return all.filter((p) => {
+      if (!f.match(p.status)) return false;
+      if (!needle) return true;
+      return [p.user?.fullName, p.user?.email, p.user?.phone, p.metier, p.reference, p.user?.commune].some((v) => norm(v).includes(needle));
+    });
+  }, [all, filter, query]);
 
-  const setStatus = async (id, status) => {
-    setBusyId(id);
-    setError("");
-    try {
-      const data = await api.updateProviderStatus(id, status);
-      setItems((list) => list.map((item) => (item.id === id ? { ...item, ...data.item } : item)));
-    } catch (err) {
-      setError(err.message || "Mise à jour impossible.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const shown = items.filter(
-    (item) =>
-      (filter === "all" || item.status === filter) &&
-      (!query ||
-        [item.user?.fullName, item.user?.email, item.metier, item.domain]
-          .filter(Boolean)
-          .some((v) => v.toLowerCase().includes(query)))
-  );
+  const pending = all.filter((p) => p.status === "pending").length;
 
   return (
     <>
-      <Seo title="Prestataires" path="/admin/prestataires" noindex />
-      <DeskHeading as="h1" count={items.length}>
-        Prestataires
-      </DeskHeading>
-      <p className="mt-2 text-sm text-desk-ink/60">Tous les dossiers prestataires de la plateforme.</p>
-
-      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filtrer par statut">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            aria-pressed={filter === f.key}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-              filter === f.key ? "bg-desk-ink text-white" : "bg-white text-desk-ink hover:bg-desk-mint"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <div className="mt-4">
-          <DeskAlert>{error}</DeskAlert>
-        </div>
-      )}
-
-      {shown.length ? (
-        <div className="mt-5 overflow-x-auto rounded-3xl bg-white p-3 sm:p-4">
-          <table className="w-full min-w-[52rem] border-separate border-spacing-y-2 text-left text-sm">
-            <caption className="sr-only">Liste des prestataires</caption>
-            <thead>
-              <tr className="text-xs font-medium uppercase tracking-wide text-desk-ink/55">
-                <th scope="col" className="px-3 pb-1 font-medium">
-                  Prestataire
-                </th>
-                <th scope="col" className="px-3 pb-1 font-medium">
-                  Métier
-                </th>
-                <th scope="col" className="px-3 pb-1 font-medium">
-                  E-mail
-                </th>
-                <th scope="col" className="px-3 pb-1 font-medium">
-                  Statut
-                </th>
-                <th scope="col" className="px-3 pb-1 font-medium">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((item) => {
-                const status = STATUS[item.status] || { label: item.status, tone: "bg-desk-canvas" };
-                const busy = busyId === item.id;
-                const canDeactivate = item.status === "approved" || item.status === "pending";
-                const canBan = item.status !== "banned";
-                const canReactivate = item.status === "suspended" || item.status === "banned" || item.status === "rejected";
-
-                return (
-                  <tr
-                    key={item.id}
-                    role="link"
-                    tabIndex={0}
-                    className="group cursor-pointer"
-                    onClick={() => navigate(`/admin/prestataires/${item.id}`)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        navigate(`/admin/prestataires/${item.id}`);
-                      }
-                    }}
-                  >
-                    <td className={`${cellBase} rounded-l-2xl pl-4`}>
-                      <div className="flex items-center gap-3">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold">
-                          {initials(item.user?.fullName || "")}
-                        </span>
-                        <span className="font-semibold text-desk-ink">{item.user?.fullName || "—"}</span>
-                      </div>
-                    </td>
-                    <td className={cellBase}>{item.metier || "Métier non renseigné"}</td>
-                    <td className={`${cellBase} max-w-[14rem] truncate text-desk-ink/70`}>{item.user?.email || "—"}</td>
-                    <td className={cellBase}>
-                      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${status.tone}`}>
-                        {status.label}
-                      </span>
-                    </td>
-                    <td className={`${cellBase} rounded-r-2xl pr-4`}>
-                      <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                        {canDeactivate && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            title="Désactiver le compte"
-                            onClick={() => setStatus(item.id, "suspended")}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-2.5 text-xs font-semibold text-desk-ink transition-opacity hover:bg-desk-lilac disabled:opacity-50"
-                          >
-                            <PauseCircle className="size-3.5" aria-hidden="true" />
-                            Désactiver
-                          </button>
-                        )}
-                        {canBan && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            title="Bannir le prestataire"
-                            onClick={() => setStatus(item.id, "banned")}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-desk-ink px-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                          >
-                            <Ban className="size-3.5" aria-hidden="true" />
-                            Bannir
-                          </button>
-                        )}
-                        {canReactivate && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            title="Réactiver le compte"
-                            onClick={() => setStatus(item.id, "approved")}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-desk-mint px-2.5 text-xs font-semibold text-desk-ink transition-opacity hover:opacity-90 disabled:opacity-50"
-                          >
-                            <PlayCircle className="size-3.5" aria-hidden="true" />
-                            Réactiver
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        !error && (
-          <div className="mt-5">
-            <DeskEmpty>{query || filter !== "all" ? "Aucun prestataire ne correspond." : "Aucun prestataire."}</DeskEmpty>
+      <Hero title="Prestataires" subtitle={`${all.length} prestataire${all.length > 1 ? "s" : ""} inscrit${all.length > 1 ? "s" : ""}`} user={user} />
+      <Content>
+        <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-center">
+          <label className="flex h-12 shrink-0 items-center gap-2.5 @3xl:min-w-0 @3xl:flex-1 rounded-2xl border border-ink-900/10 bg-white px-4 focus-within:border-brand-700 focus-within:ring-2 focus-within:ring-brand-700/15">
+            <Search className="size-5 shrink-0 text-ink-600" aria-hidden="true" />
+            <span className="sr-only">Rechercher un prestataire</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Nom, métier, téléphone, référence…"
+              className="h-full min-w-0 flex-1 bg-transparent text-[1rem] outline-none"
+            />
+          </label>
+          <div className="@3xl:w-[28rem] @3xl:shrink-0">
+            <Segmented
+              value={filter}
+              onChange={setFilter}
+              items={FILTERS.map((f) => ({ value: f.value, label: f.label, count: f.value === "pending" ? pending : undefined }))}
+            />
           </div>
-        )
-      )}
+        </div>
+
+        <div className="mt-5">
+          <Alert>{error}</Alert>
+          {loading ? (
+            <Skeleton rows={4} />
+          ) : items.length ? (
+            <div className="overflow-hidden rounded-[1.4rem] bg-white shadow-card">
+              <table className="w-full table-fixed text-left text-sm">
+                <caption className="sr-only">Prestataires inscrits</caption>
+                <thead className="border-b border-ink-900/[0.07] text-xs font-bold uppercase tracking-wide text-ink-600">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Prestataire</th>
+                    <th scope="col" className="hidden w-32 px-4 py-3 @2xl:table-cell">Référence</th>
+                    <th scope="col" className="hidden w-36 px-4 py-3 @3xl:table-cell">Téléphone</th>
+                    <th scope="col" className="hidden w-28 px-4 py-3 @4xl:table-cell">Inscription</th>
+                    <th scope="col" className="w-32 px-4 py-3">Statut</th>
+                    <th scope="col" className="w-10 py-3 pr-4"><span className="sr-only">Ouvrir</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-900/[0.06]">
+                  {items.map((p) => {
+                    const d = domainOf(p.domain, p.domain);
+                    const st = PROVIDER_STATUS[p.status] || PROVIDER_STATUS.pending;
+                    const href = `/admin/prestataires/${p.id}`;
+                    const Icon = d.icon;
+                    return (
+                      <tr
+                        key={p.id}
+                        onClick={() => {
+                          tap();
+                          router.push(href);
+                        }}
+                        className="cursor-pointer transition-colors hover:bg-leaf-50"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-leaf-100 text-brand-700" aria-hidden="true">
+                              <Icon className="size-5" strokeWidth={1.9} />
+                            </span>
+                            <div className="min-w-0">
+                              <Link
+                                href={href}
+                                onClick={(e) => e.stopPropagation()}
+                                className="block truncate text-[0.98rem] font-extrabold tracking-tight outline-none focus-visible:underline"
+                              >
+                                {p.user?.fullName || "—"}
+                              </Link>
+                              <span className="block truncate font-semibold text-brand-700">{p.metier || d.name}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="hidden truncate px-4 py-3 font-semibold @2xl:table-cell">{p.reference || "—"}</td>
+                        <td className="hidden truncate px-4 py-3 text-ink-600 @3xl:table-cell">{p.user?.phone || "—"}</td>
+                        <td className="hidden truncate px-4 py-3 text-ink-600 @4xl:table-cell">{p.createdAt ? timeAgo(p.createdAt) : "—"}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Badge tone={st.tone}>{st.label}</Badge>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <ChevronRight className="ml-auto size-5 text-ink-600" aria-hidden="true" />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty icon={Users} title={all.length ? "Aucun résultat" : "Aucun prestataire"}>
+              {all.length ? "Modifiez la recherche ou le filtre." : "Les prestataires apparaîtront ici dès leur inscription."}
+            </Empty>
+          )}
+        </div>
+      </Content>
     </>
   );
 }

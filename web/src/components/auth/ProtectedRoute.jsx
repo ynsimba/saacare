@@ -25,7 +25,7 @@ export default function ProtectedRoute({ children, roles, superAdmin = false }) 
   }
 
   if (superAdmin && !user.isSuperAdmin) {
-    return <Navigate to="/admin/dashboard" replace />;
+    return <Navigate to="/admin" replace />;
   }
 
   return children;

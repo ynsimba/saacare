@@ -43,9 +43,38 @@ export const COMMUNES = [
   "Ngiri-Ngiri", "Nsele", "Selembao",
 ];
 
+/* Devise d'affichage, réglée dans Paramètres (admin). Les montants restent stockés en CDF. */
+const CURRENCY_KEY = "saacare_currency";
+let currency = { code: "CDF", rate: 2800 };
+try {
+  const saved = typeof localStorage !== "undefined" && JSON.parse(localStorage.getItem(CURRENCY_KEY) || "null");
+  if (saved?.code) currency = { code: saved.code === "USD" ? "USD" : "CDF", rate: Number(saved.rate) > 0 ? Number(saved.rate) : 2800 };
+} catch {
+  /* stockage indisponible */
+}
+
+/** Met à jour la devise (renvoie vrai si elle a changé). */
+export function setCurrency(code, rate) {
+  const next = { code: code === "USD" ? "USD" : "CDF", rate: Number(rate) > 0 ? Number(rate) : currency.rate };
+  const changed = next.code !== currency.code || next.rate !== currency.rate;
+  currency = next;
+  try {
+    localStorage.setItem(CURRENCY_KEY, JSON.stringify(next));
+  } catch {
+    /* stockage indisponible */
+  }
+  return changed;
+}
+
+export const currencyCode = () => currency.code;
+
+/** Montant (stocké en CDF) affiché dans la devise choisie. */
 export function cdf(n) {
   if (n == null) return "—";
-  return `${Number(n).toLocaleString("fr-FR")} FC`;
+  if (currency.code === "USD") {
+    return `${(Number(n) / currency.rate).toLocaleString("fr-FR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} $`;
+  }
+  return `${Number(n).toLocaleString("fr-FR")} CDF`;
 }
 
 export function shortDate(iso) {

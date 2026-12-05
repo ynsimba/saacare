@@ -56,7 +56,7 @@ export default function Field({
       props.onChange?.(e);
     },
     className: [
-      "peer w-full rounded-2xl border border-ink-900/10 bg-paper-100 px-4 text-sm text-ink-900 outline-none",
+      "peer w-full rounded-xl border border-ink-900/12 bg-white px-4 text-sm text-ink-900 outline-none",
       "transition-[border-color,background-color,box-shadow] duration-300",
       "placeholder:text-transparent",
       "focus:border-teal-600/50 focus:bg-white focus:shadow-[0_0_0_4px_rgba(1,67,61,0.10)] focus:outline-none focus-visible:outline-none",
@@ -358,7 +358,7 @@ function CustomSelectField({
             }}
             onKeyDown={onSearchKeyDown}
             className={[
-              "h-14 w-full rounded-2xl border bg-paper-100 px-4 pt-5 pr-10 text-left text-sm outline-none transition-[border-color,background-color,box-shadow] duration-300 focus-visible:outline-none",
+              "h-14 w-full rounded-xl border bg-white px-4 pt-5 pr-10 text-left text-sm outline-none transition-[border-color,background-color,box-shadow] duration-300 focus-visible:outline-none",
               open || focused
                 ? "border-teal-600/50 bg-white shadow-[0_0_0_4px_rgba(1,67,61,0.10)]"
                 : "border-ink-900/10",
@@ -384,7 +384,7 @@ function CustomSelectField({
             }}
             onKeyDown={onTriggerKeyDown}
             className={[
-              "flex h-14 w-full items-center rounded-2xl border bg-paper-100 px-4 pt-5 text-left text-sm outline-none transition-[border-color,background-color,box-shadow] duration-300 focus-visible:outline-none",
+              "flex h-14 w-full items-center rounded-xl border bg-white px-4 pt-5 text-left text-sm outline-none transition-[border-color,background-color,box-shadow] duration-300 focus-visible:outline-none",
               open || focused
                 ? "border-teal-600/50 bg-white shadow-[0_0_0_4px_rgba(1,67,61,0.10)]"
                 : "border-ink-900/10",

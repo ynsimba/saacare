@@ -107,9 +107,12 @@ async function request(path, { method = "GET", body, auth = false, headers = {} 
 export const api = {
   health: () => request("/api/health"),
   register: (body) => request("/api/register", { method: "POST", body }),
+  registerCode: (email) => request("/api/register/code", { method: "POST", body: { email } }),
   login: (body) => request("/api/login", { method: "POST", body }),
   forgotPassword: (body) => request("/api/password/forgot", { method: "POST", body }),
   resetPassword: (body) => request("/api/password/reset", { method: "POST", body }),
+  verifyEmail: (token) => request("/api/email/verify", { method: "POST", body: { token } }),
+  resendEmailVerification: () => request("/api/email/resend", { method: "POST", auth: true }),
   logout: () => request("/api/logout", { method: "POST", auth: true }),
   me: () => request("/api/me", { auth: true }),
   updateProfile: (body) => request("/api/me", { method: "PATCH", body, auth: true }),
@@ -174,6 +177,7 @@ export const api = {
   prestataireAvis: () => request("/api/prestataire/avis", { auth: true }),
 
   adminDashboard: () => request("/api/admin/dashboard", { auth: true }),
+  adminOverview: () => request("/api/admin/tableau-de-bord", { auth: true }),
   adminPrestataires: () => request("/api/admin/prestataires", { auth: true }),
   adminPrestatairesPending: () => request("/api/admin/prestataires/pending", { auth: true }),
   adminPrestataire: (id) => request(`/api/admin/prestataires/${id}`, { auth: true }),
@@ -229,6 +233,40 @@ export const api = {
   updateAdminTariff: (id, body) => request(`/api/admin/tarifs/${id}`, { method: "PATCH", body, auth: true }),
   deleteAdminTariff: (id) => request(`/api/admin/tarifs/${id}`, { method: "DELETE", auth: true }),
   seedAdminTariffs: () => request("/api/admin/tarifs/seed-catalog", { method: "POST", auth: true }),
+
+  // SaaCare Management : accès, recrutement, profils internes, sessions, journal.
+  adminAccess: () => request("/api/admin/acces", { auth: true }),
+  recruitment: (params = {}) => {
+    const q = new URLSearchParams();
+    for (const k of ["stage", "domain", "owner", "since", "stale", "q"]) if (params[k]) q.set(k, String(params[k]));
+    const qs = q.toString();
+    return request(`/api/admin/recrutement${qs ? `?${qs}` : ""}`, { auth: true });
+  },
+  recruitmentTeam: () => request("/api/admin/recrutement/equipe", { auth: true }),
+  recruitmentApplication: (id) => request(`/api/admin/recrutement/${id}`, { auth: true }),
+  updateRecruitmentApplication: (id, body) => request(`/api/admin/recrutement/${id}`, { method: "PATCH", body, auth: true }),
+  advanceRecruitment: (id, note) => request(`/api/admin/recrutement/${id}/avancer`, { method: "POST", body: { note }, auth: true }),
+  rejectRecruitment: (id, reason) => request(`/api/admin/recrutement/${id}/refuser`, { method: "POST", body: { reason }, auth: true }),
+  reopenRecruitment: (id) => request(`/api/admin/recrutement/${id}/rouvrir`, { method: "POST", auth: true }),
+  createRecruitmentInterview: (id, body) => request(`/api/admin/recrutement/${id}/entretiens`, { method: "POST", body, auth: true }),
+  updateRecruitmentInterview: (id, interviewId, body) =>
+    request(`/api/admin/recrutement/${id}/entretiens/${interviewId}`, { method: "PATCH", body, auth: true }),
+  updateRecruitmentKyc: (id, body) => request(`/api/admin/recrutement/${id}/kyc`, { method: "PUT", body, auth: true }),
+  updateRecruitmentAcademy: (id, body) => request(`/api/admin/recrutement/${id}/academy`, { method: "PUT", body, auth: true }),
+  adminRoles: () => request("/api/admin/roles", { auth: true }),
+  adminUserAccess: (id) => request(`/api/admin/utilisateurs/${id}/acces`, { auth: true }),
+  updateAdminUserAccess: (id, body) => request(`/api/admin/utilisateurs/${id}/acces`, { method: "PUT", body, auth: true }),
+  revokeAdminUserSessions: (id) => request(`/api/admin/utilisateurs/${id}/sessions`, { method: "DELETE", auth: true }),
+  adminAuditLog: (params = {}) => {
+    const q = new URLSearchParams();
+    if (params.before) q.set("before", String(params.before));
+    if (params.action) q.set("action", params.action);
+    const qs = q.toString();
+    return request(`/api/admin/journal${qs ? `?${qs}` : ""}`, { auth: true });
+  },
+  mySessions: () => request("/api/sessions", { auth: true }),
+  revokeMySession: (id) => request(`/api/sessions/${id}`, { method: "DELETE", auth: true }),
+  revokeMyOtherSessions: () => request("/api/sessions/revoke-others", { method: "POST", auth: true }),
 
   superAdminUsers: () => request("/api/admin/utilisateurs", { auth: true }),
   createSuperAdminUser: (body) =>

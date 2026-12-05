@@ -102,7 +102,7 @@ export default function ValuesBento() {
             variant="blur"
             className="sm:col-span-2 lg:col-span-2 lg:row-span-2"
           >
-            <div className="noise-overlay relative isolate flex h-full flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-navy-800 via-navy-900 to-ink-950 p-6 text-paper-50 sm:p-10">
+            <div className="relative isolate flex h-full flex-col justify-between overflow-hidden rounded-3xl bg-teal-700 p-6 text-paper-50 sm:p-10">
               {/* Halos */}
               <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
                 <div className="pattern-rays pointer-events-none absolute -bottom-10 -left-12 h-56 w-80 opacity-[0.07]" aria-hidden="true" />
@@ -110,7 +110,6 @@ export default function ValuesBento() {
 
               <div className="relative">
                 <span className="inline-flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-[0.18em] text-teal-300">
-                  <span className="h-px w-6 bg-current opacity-60" aria-hidden="true" />
                   Nos valeurs
                 </span>
                 <h2
@@ -187,22 +186,14 @@ function ValueTile({ value, index }) {
       <Spotlight
         tone={tone}
         lift={6}
-        className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-ink-900/8 bg-paper-100 p-6 transition-[box-shadow,border-color] duration-500 hover:border-ink-900/12 hover:shadow-lifted sm:p-7"
+        className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-ink-900/8 bg-white p-6 transition-[box-shadow,border-color] duration-500 hover:border-ink-900/12 hover:shadow-lifted sm:p-7"
       >
-        {/* Halo décoratif qui s'étire au survol */}
-        <span
-          className={`pointer-events-none absolute -right-16 -top-16 size-40 rounded-full ${accent.glow} opacity-60 blur-2xl transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-150`}
-          aria-hidden="true"
-        />
 
         <div className="relative flex items-start justify-between gap-4">
           <span
             className={`flex size-12 shrink-0 items-center justify-center rounded-2xl transition-[translate,scale,rotate,transform,background-color,color,opacity,margin] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-6 group-hover:scale-105 ${accent.chip} ${accent.chipHover}`}
           >
             <Icon className="size-5" aria-hidden="true" strokeWidth={1.75} />
-          </span>
-          <span className="font-mono text-xs font-semibold tracking-[0.2em] text-ink-900/20 transition-colors duration-500 group-hover:text-ink-900/35">
-            0{index + 1}
           </span>
         </div>
 
@@ -211,10 +202,6 @@ function ValueTile({ value, index }) {
 
         {/* Preuve concrète, séparée par un trait qui se déploie au survol */}
         <div className="relative mt-auto pt-6">
-          <span
-            className={`mb-3 block h-0.5 w-6 origin-left rounded-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-x-[2.5] ${accent.rule}`}
-            aria-hidden="true"
-          />
           <p className={`font-mono text-[0.68rem] uppercase tracking-[0.12em] ${accent.text}`}>
             {proof}
           </p>

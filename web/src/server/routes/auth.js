@@ -3,13 +3,27 @@ import { prisma } from "../db.js";
 import {
   hashPassword,
   issueToken,
+  listSessions,
   revokeOtherTokens,
   revokeToken,
   verifyPassword,
 } from "../auth.js";
 import { HttpError, optDate, optStr, reqStr, validate } from "../http.js";
 import { initialsOf } from "../identity.js";
-import { sendMail } from "../mail.js";
+import {
+  checkEmailCode,
+  createEmailCode,
+  readEmailVerificationToken,
+  sendEmailCode,
+  sendEmailVerification,
+  sendLoginAlert,
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail,
+} from "../emails.js";
+import { storeApplicationDocuments } from "../media.js";
+import { audit } from "../audit.js";
+import { notifyAdmins } from "../notify.js";
+import { markProviderAvailableOnLogin } from "./recruitment.js";
 import { publicUser } from "../serializers.js";
 import { parseDateOnly, randomToken } from "../util.js";
 import { createHash } from "node:crypto";
@@ -104,18 +118,54 @@ async function logLogin({ user, email: mail, success, ip, request }) {
   });
 }
 
+/** Contexte de la requête repris dans les e-mails de sécurité (appareil, adresse IP). */
+const requestInfo = (ctx) => ({
+  ip: ctx.ip,
+  userAgent: ctx.request.headers.get("user-agent") || "",
+  client: ctx.request.headers.get("x-client") || "",
+});
+
 const loadUser = (id) => prisma.user.findUnique({ where: { id }, include: { providerProfile: true } });
 
+const ACCOUNT_EXISTS = "Un compte existe déjà avec cet e-mail. Connectez-vous ou utilisez une autre adresse.";
+
+async function assertEmailFree(address) {
+  if (await prisma.user.findUnique({ where: { email: address }, select: { id: true } })) {
+    throw new HttpError(422, ACCOUNT_EXISTS, { details: { email: [ACCOUNT_EXISTS] } });
+  }
+}
+
 export function registerAuthRoutes(r) {
+  /* Code de confirmation envoyé avant l'inscription (no-reply). */
+  r.post("/register/code", async (ctx) => {
+    const data = validate(z.object({ email }), await ctx.body());
+    await assertEmailFree(data.email);
+    const { code, challenge, expiresInMinutes } = createEmailCode(data.email);
+    try {
+      await sendEmailCode(data.email, code, expiresInMinutes);
+    } catch (err) {
+      console.error("[mail] register code", err?.message);
+      throw new HttpError(503, "Impossible d’envoyer le code pour le moment. Réessayez dans quelques instants.");
+    }
+    return { challenge, expiresInMinutes, message: `Un code à 6 chiffres a été envoyé à ${data.email}.` };
+  }, { limit: [5, 600, "register-code"] });
+
   r.post("/register", async (ctx) => {
     const raw = await ctx.body();
     const isProvider = (raw.role ?? "client") === "prestataire";
     const data = validate(isProvider ? providerRegister : baseRegister, raw);
 
-    if (await prisma.user.findUnique({ where: { email: data.email }, select: { id: true } })) {
-      throw new HttpError(422, "Un compte existe déjà avec cet e-mail. Connectez-vous ou utilisez une autre adresse.", {
-        details: { email: ["Un compte existe déjà avec cet e-mail. Connectez-vous ou utilisez une autre adresse."] },
-      });
+    await assertEmailFree(data.email);
+
+    // Adresse prouvée par le code à 6 chiffres reçu par e-mail (POST /register/code).
+    const codeState = checkEmailCode(data.email, raw.emailChallenge, String(raw.emailCode ?? "").replace(/\s/g, ""));
+    if (codeState !== "ok") {
+      const message = !raw.emailChallenge
+        ? "Confirmez votre e-mail : demandez le code à 6 chiffres puis saisissez-le dans le formulaire."
+        : codeState === "expired"
+          ? "Ce code a expiré. Demandez un nouveau code de confirmation."
+          : "Code de confirmation incorrect. Vérifiez l’e-mail reçu ou demandez un nouveau code.";
+      throw new HttpError(422, message, { details: { emailCode: [message] } });
     }
 
     const role = data.role ?? "client";
@@ -123,6 +173,7 @@ export function registerAuthRoutes(r) {
       const created = await tx.user.create({
         data: {
           email: data.email,
+          emailVerifiedAt: new Date(),
           password: await hashPassword(data.password),
           fullName: data.fullName,
           phone: data.phone ?? "",
@@ -132,7 +183,7 @@ export function registerAuthRoutes(r) {
         },
       });
       if (role === "prestataire") {
-        await tx.providerProfile.create({
+        const profile = await tx.providerProfile.create({
           data: {
             userId: created.id,
             status: "pending",
@@ -157,9 +208,32 @@ export function registerAuthRoutes(r) {
             zones: data.commune ? [data.commune] : [],
           },
         });
+        // Module Recrutement : la candidature réutilise le profil (aucune ressaisie).
+        const application = await tx.application.create({
+          data: { userId: created.id, providerProfileId: profile.id, stage: "submitted", source: "site" },
+        });
+        await tx.applicationEvent.create({
+          data: { applicationId: application.id, actorId: created.id, type: "submitted", toStage: "submitted", note: "Candidature en ligne" },
+        });
       }
       return created;
     });
+
+    if (role === "prestataire") {
+      // Pièces jointes : envoyées sur Cloudinary (privé) une fois le compte créé ; en base si indisponible.
+      const stored = await storeApplicationDocuments(data.documents, user.id);
+      if (stored !== data.documents) {
+        await prisma.providerProfile.update({ where: { userId: user.id }, data: { applicationDocuments: stored } });
+      }
+      // Une alerte (in-app + push) par candidature : c'est le cœur du back-office.
+      await notifyAdmins({
+        title: "Nouvelle candidature prestataire",
+        body: `${data.fullName}${data.metier ? ` — ${data.metier}` : ""}${data.commune ? ` · ${data.commune}` : ""}`,
+        type: "account",
+        link: "/admin/recrutement",
+        permission: "recruitment.view",
+      });
+    }
 
     const token = await issueToken(user.id);
     return [{ token: token.plainText, user: publicUser(await loadUser(user.id)) }, 201];
@@ -174,6 +248,10 @@ export function registerAuthRoutes(r) {
       throw new HttpError(422, "E-mail ou mot de passe incorrect.", { details: { email: ["E-mail ou mot de passe incorrect."] } });
     }
     const token = await issueToken(user.id, ctx.request.headers.get("x-client") === "mobile" ? "mobile" : "spa");
+    // Recrutement : un prestataire activé devient disponible dès sa première connexion.
+    await markProviderAvailableOnLogin(user);
+    // Alerte de sécurité à chaque connexion réussie.
+    sendLoginAlert(user, requestInfo(ctx));
     return { token: token.plainText, user: publicUser(user) };
   }, { limit: [10, 60, "login"] });
 
@@ -190,16 +268,7 @@ export function registerAuthRoutes(r) {
       });
       const base = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
       const link = `${base}/mot-de-passe/reinitialiser?token=${token}&email=${encodeURIComponent(data.email)}`;
-      try {
-        await sendMail({
-          to: data.email,
-          subject: "Réinitialisez votre mot de passe SaaCare",
-          text: `Bonjour ${user.fullName},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien (valable 60 minutes) :\n${link}\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.\n\nL’équipe SaaCare`,
-          html: `<p>Bonjour ${user.fullName.replace(/</g, "&lt;")},</p><p>Pour choisir un nouveau mot de passe, cliquez sur le lien ci-dessous (valable 60 minutes) :</p><p><a href="${link}">Réinitialiser mon mot de passe</a></p><p>Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.</p><p>L’équipe SaaCare</p>`,
-        });
-      } catch (err) {
-        console.error("[mail] reset password", err?.message);
-      }
+      await sendPasswordResetEmail(user, link);
     }
     return { ok: true, message: "Si un compte existe avec cet e-mail, un lien de réinitialisation vient d’être envoyé." };
   }, { limit: [5, 300, "forgot"] });
@@ -223,6 +292,9 @@ export function registerAuthRoutes(r) {
     const user = await prisma.user.update({ where: { email: data.email }, data: { password: await hashPassword(data.password) } });
     await prisma.passwordResetToken.delete({ where: { email: data.email } });
     await revokeOtherTokens(user.id, null);
+    // Le lien reçu par e-mail prouve aussi la possession de l'adresse.
+    if (!user.emailVerifiedAt) await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    sendPasswordChangedEmail(user, requestInfo(ctx));
     return { ok: true, message: "Mot de passe mis à jour. Vous pouvez vous connecter." };
   }, { limit: [10, 300, "reset"] });
 
@@ -232,6 +304,24 @@ export function registerAuthRoutes(r) {
     await revokeToken(ctx.tokenId);
     return { ok: true };
   }, { auth: true });
+
+  /* Sessions et appareils connectés ----------------------------------------- */
+
+  r.get("/sessions", async (ctx) => ({ items: await listSessions(ctx.user.id, ctx.tokenId) }), { auth: true });
+
+  r.delete("/sessions/:id", async (ctx) => {
+    const id = ctx.id();
+    const { count } = await prisma.accessToken.deleteMany({ where: { id, tokenableId: ctx.user.id } });
+    if (!count) throw new HttpError(404, "Session introuvable.");
+    await audit(ctx, "session.revoke", { entityType: "user", entityId: ctx.user.id, summary: "Session fermée par l'utilisateur" });
+    return { ok: true };
+  }, { auth: true, limit: [20, 60, "sensitive"] });
+
+  r.post("/sessions/revoke-others", async (ctx) => {
+    await revokeOtherTokens(ctx.user.id, ctx.tokenId);
+    await audit(ctx, "session.revoke_others", { entityType: "user", entityId: ctx.user.id, summary: "Autres sessions fermées par l'utilisateur" });
+    return { ok: true };
+  }, { auth: true, limit: [6, 60, "sensitive"] });
 
   r.patch("/me", async (ctx) => {
     const data = validate(
@@ -270,7 +360,31 @@ export function registerAuthRoutes(r) {
     await prisma.user.update({ where: { id: ctx.user.id }, data: { password: await hashPassword(data.newPassword) } });
     // Un mot de passe changé ferme toutes les autres sessions ouvertes.
     await revokeOtherTokens(ctx.user.id, ctx.tokenId);
+    sendPasswordChangedEmail(ctx.user, requestInfo(ctx));
     return { ok: true };
   }, { auth: true, limit: [6, 60, "sensitive"] });
+
+  /* Confirmation de l'adresse e-mail ---------------------------------------- */
+
+  r.post("/email/verify", async (ctx) => {
+    const data = validate(z.object({ token: z.string().min(20, "Lien de confirmation invalide.").max(1000) }), await ctx.body());
+    const claim = readEmailVerificationToken(data.token);
+    const user = claim ? await prisma.user.findUnique({ where: { id: claim.userId } }) : null;
+    // L'adresse doit être celle pour laquelle le lien a été émis.
+    if (!user || user.email !== claim.email) {
+      throw new HttpError(422, "Ce lien de confirmation est invalide ou a expiré. Demandez-en un nouveau depuis votre espace.");
+    }
+    if (!user.emailVerifiedAt) {
+      await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+      await audit(ctx, "user.email_verified", { entityType: "user", entityId: user.id, summary: `Adresse e-mail confirmée : ${user.email}` });
+    }
+    return { ok: true, email: user.email, message: "Adresse e-mail confirmée. Merci !" };
+  }, { limit: [20, 300, "verify-email"] });
+
+  r.post("/email/resend", async (ctx) => {
+    if (ctx.user.emailVerifiedAt) return { ok: true, alreadyVerified: true, message: "Votre adresse e-mail est déjà confirmée." };
+    await sendEmailVerification(ctx.user);
+    return { ok: true, message: `Un nouveau lien de confirmation a été envoyé à ${ctx.user.email}.` };
+  }, { auth: true, limit: [3, 600, "resend-verification"] });
 }
 

@@ -1,417 +1,364 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "@/lib/router";
-import { ArrowLeft, Check, SlidersHorizontal, UserRound } from "lucide-react";
-import Seo from "../../lib/Seo";
-import Field from "../../components/ui/Field";
-import Button from "../../components/ui/Button";
-import { api } from "../../lib/api";
-import { DeskAlert, DeskHeading, initials } from "../../components/admin/DeskUI";
-import { domains } from "../../data/domains";
-import { SkeletonPage } from "../../components/ui/Skeleton";
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { CalendarDays, Check, Mail, MapPin, Navigation, Phone, Repeat, UserRound, Wallet } from "lucide-react";
+import { Alert, Badge, Button, Field, Header, Screen, Skeleton, Stars } from "@/app-ui/components/ui";
+import { api } from "@/app-ui/lib/api";
+import { useAccess } from "@/app-ui/lib/access";
+import { useLoad } from "@/app-ui/lib/useLoad";
+import { cdf, domainOf, longDate, ORDER_STATUS, PAYOUT_STATUS, timeAgo } from "@/app-ui/lib/format";
+import { success } from "@/app-ui/lib/native";
 
-const STATUS = {
-  nouvelle: "Nouvelle",
-  proposee: "Proposée (attente prestataire)",
-  programmee: "Programmée",
-  confirmee: "Confirmée",
-  en_cours: "En cours",
-  terminee: "Terminée",
-  annulee: "Annulée",
-};
+const STEPS = ["Commande reçue", "Prestataire proposé", "Confirmée", "En cours", "Terminée"];
+const stepOf = (s) => ({ nouvelle: 0, proposee: 1, confirmee: 2, programmee: 2, en_cours: 3, terminee: 4 })[s] ?? 0;
+const TRIP_LABEL = { en_route: "Le prestataire est en route", arrive: "Le prestataire est arrivé", termine: "Trajet terminé", annule: "Trajet annulé" };
+const STATUS_OPTIONS = ["nouvelle", "proposee", "confirmee", "programmee", "en_cours", "terminee", "annulee"].map((s) => ({ value: s, label: ORDER_STATUS[s]?.label || s }));
+const FREQ = { ponctuelle: "Une seule fois", hebdomadaire: "Chaque semaine", mensuelle: "Chaque mois" };
 
-const TRIP_STATUS = {
-  en_route: "En route",
-  arrive: "Arrivé",
-  annule: "Annulé",
-};
-
-function domainLabel(slug) {
-  return domains.find((d) => d.slug === slug)?.name || slug || "—";
-}
-
-function formatDate(iso) {
-  if (!iso) return "—";
-  try {
-    return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
-  } catch {
-    return "—";
-  }
-}
-
-function formatAmount(n) {
-  if (n == null || n === 0) return "Sur devis / —";
-  return new Intl.NumberFormat("fr-CD", { style: "currency", currency: "CDF", maximumFractionDigits: 0 }).format(n);
-}
-
-function Info({ label, children, wide = false }) {
+function Panel({ title, children, className = "" }) {
   return (
-    <div className={`rounded-2xl bg-desk-canvas px-4 py-3 ${wide ? "sm:col-span-2 lg:col-span-3" : ""}`}>
-      <dt className="text-[0.65rem] font-semibold uppercase tracking-wide text-desk-ink/45">{label}</dt>
-      <dd className="mt-1 whitespace-pre-wrap text-sm font-medium text-desk-ink">{children || "—"}</dd>
+    <section aria-label={title} className={`rounded-[1.4rem] bg-white p-5 shadow-card ${className}`}>
+      <h2 className="mb-3 text-[1.05rem] font-extrabold tracking-tight">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Row({ icon: Icon, children }) {
+  return (
+    <p className="flex items-start gap-2.5 text-[0.92rem]">
+      <Icon className="mt-0.5 size-4 shrink-0 text-ink-600" aria-hidden="true" />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+function Timeline({ status, trip }) {
+  const cancelled = status === "annulee";
+  const step = stepOf(status);
+  return (
+    <Panel title="Suivi">
+      {cancelled ? (
+        <p className="rounded-2xl bg-coral-100 p-3 text-[0.9rem] font-semibold text-coral-800">Commande annulée.</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {STEPS.map((label, i) => {
+            const done = i < step || status === "terminee";
+            const current = i === step && status !== "terminee";
+            return (
+              <li key={label} className="flex items-center gap-3" aria-current={current ? "step" : undefined}>
+                <span
+                  className={`grid size-7 shrink-0 place-items-center rounded-full ${
+                    done ? "bg-brand-700 text-white" : current ? "bg-leaf-500 text-white ring-4 ring-leaf-500/20" : "border-2 border-ink-900/10 bg-white"
+                  }`}
+                >
+                  {done && <Check className="size-4" strokeWidth={3} aria-hidden="true" />}
+                  {current && <span className="size-2 rounded-full bg-white" aria-hidden="true" />}
+                </span>
+                <span className={`text-[0.92rem] ${done || current ? "font-semibold text-ink-900" : "text-ink-600"}`}>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {trip && (
+        <p className="mt-4 flex items-center gap-2.5 rounded-2xl bg-leaf-100 p-3 text-[0.88rem] font-semibold text-brand-800">
+          <Navigation className="size-4 shrink-0" aria-hidden="true" />
+          {TRIP_LABEL[trip.status] || "Trajet en cours"}
+          {trip.startedAt ? <span className="font-normal text-ink-600">, parti {timeAgo(trip.startedAt)}</span> : null}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+/** Proposer (ou reproposer) un prestataire : favoris du client d'abord, puis suggestions. */
+function AssignForm({ order, onDone }) {
+  const options = [...(order.clientPreferredProviders || []), ...(order.suggestedProviders || []).filter((p) => !(order.clientPreferredProviders || []).some((q) => q.id === p.id))];
+  const [providerId, setProviderId] = useState(order.provider?.id ? String(order.provider.id) : options[0] ? String(options[0].id) : "");
+  const [amount, setAmount] = useState(order.amount ? String(order.amount) : "");
+  const [providerAmount, setProviderAmount] = useState(order.providerAmount ? String(order.providerAmount) : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  if (!options.length) return <p className="text-[0.9rem] text-ink-600">Aucun prestataire validé ne correspond à ce service pour le moment.</p>;
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.assignOrder(order.id, {
+        providerProfileId: Number(providerId),
+        ...(amount ? { amount: Number(amount) } : {}),
+        ...(providerAmount ? { providerAmount: Number(providerAmount) } : {}),
+      });
+      success();
+      onDone(res, res.message || "Proposition envoyée au prestataire.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Field
+        label="Prestataire"
+        as="select"
+        value={providerId}
+        onChange={(e) => setProviderId(e.target.value)}
+        options={options.map((p) => ({
+          value: String(p.id),
+          label: `${p.preferred ? "★ " : ""}${p.fullName || "—"} · ${p.metier}${p.commune ? ` · ${p.commune}` : ""}${p.rating ? ` · ${Number(p.rating).toFixed(1)}/5` : ""}`,
+        }))}
+        hint="★ = choisi ou favori du client."
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Prix client (CDF)" type="number" min="0" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Field label="Rémunération (CDF)" type="number" min="0" inputMode="numeric" value={providerAmount} onChange={(e) => setProviderAmount(e.target.value)} />
+      </div>
+      <Alert>{error}</Alert>
+      <Button onClick={submit} loading={busy} disabled={!providerId}>
+        {order.provider ? "Reproposer la mission" : "Proposer la mission"}
+      </Button>
     </div>
   );
 }
 
-function providerLabel(p) {
-  const name = p.fullName || p.metier || "Prestataire";
-  const bits = [name];
-  if (p.metier && p.fullName) bits.push(p.metier);
-  if (p.reference) bits.push(p.reference);
-  if (p.preferred) bits.push("★ choix client");
-  return bits.join(" — ");
+function StatusForm({ order, onDone }) {
+  const [status, setStatus] = useState(order.status);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.patchAdminOrder(order.id, { status, ...(note.trim() ? { note: note.trim() } : {}) });
+      success();
+      setNote("");
+      onDone(res, "Statut mis à jour : le client est prévenu.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <Field label="Statut" as="select" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS_OPTIONS} />
+      <Field label="Note pour le client (facultatif)" as="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex. : le prestataire arrivera vers 9 h." />
+      <Alert>{error}</Alert>
+      <Button variant="ghost" onClick={submit} loading={busy} disabled={status === order.status && !note.trim()}>
+        Mettre à jour le statut
+      </Button>
+    </div>
+  );
+}
+
+function AmountsForm({ order, onDone }) {
+  const [amount, setAmount] = useState(order.amount ? String(order.amount) : "");
+  const [providerAmount, setProviderAmount] = useState(order.providerAmount ? String(order.providerAmount) : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setAmount(order.amount ? String(order.amount) : "");
+    setProviderAmount(order.providerAmount ? String(order.providerAmount) : "");
+  }, [order.amount, order.providerAmount]);
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.patchAdminOrder(order.id, { amount: Number(amount || 0), providerAmount: Number(providerAmount || 0) });
+      success();
+      onDone(res, "Montants enregistrés.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Prix client (CDF)" type="number" min="0" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} hint="0 = sur devis" />
+        <Field label="Rémunération (CDF)" type="number" min="0" inputMode="numeric" value={providerAmount} onChange={(e) => setProviderAmount(e.target.value)} />
+      </div>
+      <Alert>{error}</Alert>
+      <Button variant="ghost" onClick={submit} loading={busy}>
+        Enregistrer les montants
+      </Button>
+    </div>
+  );
 }
 
 export default function AdminOrderDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const [item, setItem] = useState(null);
-  const [error, setError] = useState("");
-  const [providerId, setProviderId] = useState("");
-  const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [ok, setOk] = useState("");
-  const [assignError, setAssignError] = useState("");
-  const [manage, setManage] = useState({ amount: "", providerAmount: "", status: "", note: "" });
-  const [managing, setManaging] = useState(false);
-  const [manageMsg, setManageMsg] = useState({ ok: "", error: "" });
+  const { can } = useAccess();
+  const { data, setData, error, loading, reload } = useLoad(() => api.adminOrder(id), [id]);
+  const [notice, setNotice] = useState("");
+  const o = data?.item;
+  const canManage = can("requests.manage", "assignments.manage", "planning.manage");
 
-  const load = () =>
-    api
-      .adminOrder(id)
-      .then((data) => {
-        setItem(data.item);
-        setManage({ amount: data.item?.amount != null ? String(data.item.amount) : "", providerAmount: data.item?.providerAmount != null ? String(data.item.providerAmount) : "", status: data.item?.status || "", note: "" });
-        setProviderId(data.item?.provider?.id ? String(data.item.provider.id) : "");
-      })
-      .catch((err) => setError(err.message || "Impossible de charger cette commande."));
-
-  useEffect(() => {
-    load();
-  }, [id]);
-
-  const options = useMemo(() => {
-    if (!item) return [];
-    const preferred = item.clientPreferredProviders || [];
-    const suggested = item.suggestedProviders || [];
-    const map = new Map();
-    preferred.forEach((p) => map.set(String(p.id), p));
-    suggested.forEach((p) => {
-      if (!map.has(String(p.id))) map.set(String(p.id), p);
-    });
-    // Inclure le prestataire actuel même s’il n’est plus dans les listes
-    if (item.provider?.id && !map.has(String(item.provider.id))) {
-      map.set(String(item.provider.id), { ...item.provider, preferred: true });
-    }
-    return Array.from(map.values());
-  }, [item]);
-
-  const selectOptions = useMemo(
-    () => [
-      { value: "", label: "— Choisir un prestataire —" },
-      ...options.map((p) => ({
-        value: String(p.id),
-        label: providerLabel(p),
-        description: [p.commune, p.level, p.rating ? `${p.rating}/5` : null].filter(Boolean).join(" · "),
-      })),
-    ],
-    [options]
-  );
-
-  const preferred = item?.clientPreferredProviders || [];
-  const canAssign = item?.assignable !== false && !["annulee", "terminee"].includes(item?.status);
-
-  const onManage = async (e) => {
-    e.preventDefault();
-    const body = {};
-    if (manage.amount !== "" && Number(manage.amount) !== item.amount) body.amount = Number(manage.amount);
-    if (manage.providerAmount !== "" && Number(manage.providerAmount) !== item.providerAmount) body.providerAmount = Number(manage.providerAmount);
-    if (manage.status && manage.status !== item.status) body.status = manage.status;
-    if (!Object.keys(body).length) {
-      setManageMsg({ ok: "", error: "Aucune modification." });
-      return;
-    }
-    if (body.status === "annulee" && !window.confirm("Annuler cette commande ? Le client sera prévenu.")) return;
-    if (body.note === undefined && manage.note.trim()) body.note = manage.note.trim();
-    setManaging(true);
-    setManageMsg({ ok: "", error: "" });
-    try {
-      const res = await api.patchAdminOrder(id, body);
-      setItem(res.item);
-      setManage({ amount: res.item?.amount != null ? String(res.item.amount) : "", providerAmount: res.item?.providerAmount != null ? String(res.item.providerAmount) : "", status: res.item?.status || "", note: "" });
-      setManageMsg({ ok: res.message || "Commande mise à jour.", error: "" });
-    } catch (err) {
-      setManageMsg({ ok: "", error: err.message || "Mise à jour impossible." });
-    } finally {
-      setManaging(false);
-    }
+  const done = async (res, message) => {
+    setNotice(message);
+    if (res?.item) setData({ item: res.item });
+    else await reload({ silent: true });
   };
 
-  const onAssign = async (e) => {
-    e.preventDefault();
-    if (!providerId) {
-      setAssignError("Sélectionnez un prestataire.");
-      return;
-    }
-    setSaving(true);
-    setAssignError("");
-    setOk("");
-    try {
-      const res = await api.assignAdminOrder(id, {
-        providerProfileId: Number(providerId),
-        note: note.trim() || null,
-      });
-      setItem(res.item);
-      setProviderId(res.item?.provider?.id ? String(res.item.provider.id) : providerId);
-      setOk(res.message || "Prestataire assigné.");
-      setNote("");
-    } catch (err) {
-      setAssignError(err.message || "Assignation impossible.");
-    } finally {
-      setSaving(false);
-    }
-  };
+  if (loading) {
+    return (
+      <>
+        <Header back="/admin/commandes" title="Commande" />
+        <Screen>
+          <Skeleton rows={5} />
+        </Screen>
+      </>
+    );
+  }
+  if (error || !o) {
+    return (
+      <>
+        <Header back="/admin/commandes" title="Commande" />
+        <Screen>
+          <Alert>{error || "Commande introuvable."}</Alert>
+        </Screen>
+      </>
+    );
+  }
 
-  const quickAssign = (pid) => {
-    setProviderId(String(pid));
-  };
+  const d = domainOf(o.domain, o.domain);
+  const st = o.status === "proposee" ? { label: "Attend le prestataire", tone: "bg-flame-100 text-flame-500" } : ORDER_STATUS[o.status] || { label: o.status };
 
   return (
     <>
-      <Seo title={item?.reference ? `Commande ${item.reference}` : "Commande"} path={`/admin/commandes/${id}`} noindex />
+      <Header back="/admin/commandes" title={o.metier || d.name} subtitle={`${o.reference}${o.createdAt ? `, reçue ${timeAgo(o.createdAt)}` : ""}`} action={<Badge tone={st.tone}>{st.label}</Badge>} />
+      <Screen>
+        <Alert tone="info">{notice}</Alert>
+        <div className="mt-2 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
+          <div className="flex flex-col gap-5">
+            <Timeline status={o.status} trip={o.trip} />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="inline-flex size-10 items-center justify-center rounded-full bg-white hover:bg-desk-mint"
-          aria-label="Retour"
-        >
-          <ArrowLeft className="size-5" aria-hidden="true" />
-        </button>
-        <DeskHeading as="h1">Détail commande</DeskHeading>
-      </div>
-
-      {error && (
-        <div className="mt-4">
-          <DeskAlert>{error}</DeskAlert>
-        </div>
-      )}
-      {!item && !error && <SkeletonPage tone="desk" className="mt-6" label="Chargement de la commande" />}
-
-      {item && (
-        <div className="mt-5 space-y-5">
-          <section className="rounded-3xl bg-white p-5 sm:p-6">
-            <p className="font-mono text-xs font-bold tracking-wide text-desk-ink/50">{item.reference}</p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight">{item.metier || item.domain || "Commande"}</h2>
-            <p className="mt-1 text-sm text-desk-ink/60">{STATUS[item.status] || item.status}</p>
-          </section>
-
-          <section>
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-desk-ink/45">Détails de la course</h2>
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <Info label="Prix client">{formatAmount(item.amount)}</Info>
-              <Info label="Montant prestataire">{item.providerAmount != null ? formatAmount(item.providerAmount) : "À fixer"}</Info>
-              <Info label="Marge SaaCare">{item.margin != null ? formatAmount(item.margin) : "—"}</Info>
-              <Info label="Service">{[domainLabel(item.domain), item.metier].filter(Boolean).join(" · ") || "—"}</Info>
-              <Info label="Commune">{item.commune || "—"}</Info>
-              {item.address ? <Info label="Adresse">{item.address}</Info> : null}
-              <Info label="Date souhaitée">{item.desiredDate ? formatDate(item.desiredDate) : "—"}</Info>
-              <Info label="Créée le">{formatDate(item.createdAt)}</Info>
-              <Info label="Client">
-                {item.client?.id ? (
-                  <Link to={`/admin/clients/${item.client.id}`} className="underline-offset-2 hover:underline">
-                    {item.client.fullName}
-                  </Link>
-                ) : (
-                  "—"
-                )}
-                {item.client?.phone ? (
-                  <>
-                    <br />
-                    <a href={`tel:${item.client.phone}`} className="text-desk-ink/70 underline-offset-2 hover:underline">
-                      {item.client.phone}
-                    </a>
-                  </>
-                ) : null}
-              </Info>
-              <Info label="Prestataire">
-                {item.provider?.id ? (
-                  <Link to={`/admin/prestataires/${item.provider.id}`} className="underline-offset-2 hover:underline">
-                    {item.provider.fullName || item.provider.metier}
-                    {item.provider.reference ? ` (${item.provider.reference})` : ""}
-                  </Link>
-                ) : (
-                  "Non assigné"
-                )}
-              </Info>
-              {item.trip ? (
-                <Info label="Trajet">
-                  {TRIP_STATUS[item.trip.status] || item.trip.status}
-                  {item.trip.status === "en_route" ? (
-                    <>
-                      {" · "}
-                      <Link to={`/admin/missions/${item.id}`} className="underline-offset-2 hover:underline">
-                        Suivi GPS
-                      </Link>
-                    </>
-                  ) : null}
-                </Info>
-              ) : null}
-              <Info label="Besoin" wide>
-                {item.need || "—"}
-              </Info>
-            </dl>
-          </section>
-
-          <section className="rounded-3xl bg-white p-5 sm:p-6">
-            <h2 className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight">
-              <SlidersHorizontal className="size-5" strokeWidth={1.75} aria-hidden="true" />
-              Gérer la commande
-            </h2>
-            <p className="mt-1 text-sm text-desk-ink/55">
-              Fixez le prix client et le montant convenu avec le prestataire (le seul qu’il voit ; la commission est prélevée dessus), puis faites avancer le statut. « Terminée » programme le versement du prestataire et invite le client à
-              laisser un avis.
-            </p>
-            <form onSubmit={onManage} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.4fr_auto] lg:items-end">
-              <Field
-                label="Prix client (CDF)"
-                type="number"
-                min="0"
-                value={manage.amount}
-                onChange={(e) => setManage((m) => ({ ...m, amount: e.target.value }))}
-              />
-              <Field
-                label="Montant prestataire (CDF)"
-                type="number"
-                min="0"
-                value={manage.providerAmount}
-                onChange={(e) => setManage((m) => ({ ...m, providerAmount: e.target.value }))}
-              />
-              <Field
-                label="Statut"
-                as="select"
-                value={manage.status}
-                onChange={(e) => setManage((m) => ({ ...m, status: e.target.value }))}
-                options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))}
-              />
-              <Field
-                label="Message au client (opt.)"
-                value={manage.note}
-                onChange={(e) => setManage((m) => ({ ...m, note: e.target.value }))}
-              />
-              <Button type="submit" disabled={managing} withArrow={false}>
-                {managing ? "Enregistrement…" : "Enregistrer"}
-              </Button>
-            </form>
-            {manageMsg.ok && (
-              <p className="mt-3 text-sm font-medium text-teal-800" role="status">
-                {manageMsg.ok}
-              </p>
-            )}
-            {manageMsg.error && (
-              <div className="mt-3">
-                <DeskAlert>{manageMsg.error}</DeskAlert>
+            <Panel title="Demande">
+              <div className="flex flex-col gap-2.5">
+                <Row icon={MapPin}>{[o.address, o.commune].filter(Boolean).join(", ") || "—"}</Row>
+                <Row icon={CalendarDays}>{o.desiredDate ? <span className="first-letter:uppercase">{longDate(o.desiredDate)}</span> : "Date à définir"}</Row>
+                {o.frequency && <Row icon={Repeat}>{FREQ[o.frequency] || o.frequency}</Row>}
               </div>
+              {o.need && <p className="mt-3 whitespace-pre-line rounded-2xl bg-[#f6f7f5] p-3.5 text-[0.92rem] leading-relaxed text-ink-900/85">{o.need}</p>}
+            </Panel>
+
+            <Panel title="Client">
+              <div className="flex flex-col gap-2.5">
+                <Row icon={UserRound}>
+                  {o.client?.id ? (
+                    <span className="font-semibold">{o.client.fullName || "—"}</span>
+                  ) : (
+                    "—"
+                  )}
+                </Row>
+                {o.client?.phone && (
+                  <Row icon={Phone}>
+                    <a href={`tel:${o.client.phone}`} className="font-semibold text-brand-700 hover:underline">
+                      {o.client.phone}
+                    </a>
+                  </Row>
+                )}
+                {o.client?.email && (
+                  <Row icon={Mail}>
+                    <a href={`mailto:${o.client.email}`} className="text-brand-700 hover:underline">
+                      {o.client.email}
+                    </a>
+                  </Row>
+                )}
+              </div>
+            </Panel>
+
+            <Panel title="Prestataire">
+              {o.provider ? (
+                <div className="flex flex-col gap-2.5">
+                  <Row icon={UserRound}>
+                    <Link href={`/admin/prestataires/${o.provider.id}`} className="font-semibold text-brand-700 hover:underline">
+                      {o.provider.fullName || "—"}
+                    </Link>
+                    <span className="text-ink-600">
+                      {" "}
+                      · {o.provider.metier}
+                      {o.provider.rating ? ` · ${Number(o.provider.rating).toFixed(1)}/5` : ""}
+                    </span>
+                  </Row>
+                  {o.provider.phone && (
+                    <Row icon={Phone}>
+                      <a href={`tel:${o.provider.phone}`} className="font-semibold text-brand-700 hover:underline">
+                        {o.provider.phone}
+                      </a>
+                    </Row>
+                  )}
+                  {o.status === "proposee" && <p className="rounded-2xl bg-flame-100 p-3 text-[0.85rem] font-semibold text-flame-500">En attente de sa réponse.</p>}
+                </div>
+              ) : (
+                <p className="rounded-2xl bg-flame-100 p-3 text-[0.88rem] font-semibold text-flame-500">Aucun prestataire : proposez-en un ci-contre.</p>
+              )}
+            </Panel>
+          </div>
+
+          <div className="flex flex-col gap-5">
+            {canManage && o.assignable && (
+              <Panel title={o.provider ? "Changer de prestataire" : "Proposer un prestataire"}>
+                <AssignForm key={`a${o.id}-${o.status}-${o.provider?.id}`} order={o} onDone={done} />
+              </Panel>
             )}
-          </section>
+            {canManage && (
+              <Panel title="Statut">
+                <StatusForm key={`s${o.id}-${o.status}`} order={o} onDone={done} />
+              </Panel>
+            )}
 
-          {canAssign && (
-            <section className="rounded-3xl bg-white p-5 sm:p-6">
-              <h2 className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight">
-                <UserRound className="size-5" strokeWidth={1.75} aria-hidden="true" />
-                Assigner la course
-              </h2>
-              <p className="mt-2 text-sm text-desk-ink/60">
-                Confirmez le prestataire demandé par le client, ou choisissez-en un autre parmi les profils approuvés.
+            <Panel title="Finances">
+              <dl className="grid grid-cols-3 gap-2">
+                {[
+                  ["Prix client", o.amount ? cdf(o.amount) : "Sur devis"],
+                  ["Prestataire", o.providerAmount != null ? cdf(o.providerAmount) : "—"],
+                  ["Marge", o.margin != null ? cdf(o.margin) : "—"],
+                ].map(([k, v]) => (
+                  <div key={k} className="rounded-2xl bg-[#f6f7f5] p-3">
+                    <dt className="text-xs font-semibold text-ink-600">{k}</dt>
+                    <dd className="mt-0.5 truncate font-extrabold tabular-nums">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 flex items-center gap-2 text-[0.88rem] text-ink-600">
+                <Wallet className="size-4" aria-hidden="true" />
+                Payé par le client : <strong className="text-ink-900">{cdf(o.paymentsTotal || 0)}</strong>
               </p>
-
-              {preferred.length > 0 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-desk-ink/45">Choix / favoris du client</p>
-                  <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {preferred.map((p) => {
-                      const selected = String(p.id) === String(providerId);
-                      return (
-                        <li key={p.id}>
-                          <button
-                            type="button"
-                            onClick={() => quickAssign(p.id)}
-                            className={`flex w-full items-start gap-3 rounded-2xl px-3.5 py-3 text-left transition-colors ${
-                              selected ? "bg-desk-mint ring-1 ring-desk-ink/10" : "bg-desk-canvas hover:bg-desk-mint/50"
-                            }`}
-                          >
-                            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold">
-                              {initials(p.fullName || p.metier || "")}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-semibold">{p.fullName || p.metier}</span>
-                              <span className="mt-0.5 block text-xs text-desk-ink/55">
-                                {[p.metier, p.reference, p.commune].filter(Boolean).join(" · ")}
-                              </span>
-                              <span className="mt-1 inline-flex rounded-full bg-white px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-desk-ink/60">
-                                Choix client
-                              </span>
-                            </span>
-                            {selected && <Check className="mt-1 size-4 shrink-0 text-desk-ink" aria-hidden="true" />}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+              {(o.payouts || []).map((p) => {
+                const ps = PAYOUT_STATUS[p.status] || { label: p.status };
+                return (
+                  <p key={p.id} className="mt-2 flex items-center justify-between gap-3 text-[0.88rem]">
+                    <span>Versement prestataire {cdf(p.amount)}</span>
+                    <Badge tone={ps.tone}>{ps.label}</Badge>
+                  </p>
+                );
+              })}
+              {canManage && (
+                <div className="mt-4 border-t border-ink-900/[0.07] pt-4">
+                  <AmountsForm order={o} onDone={done} />
                 </div>
               )}
+            </Panel>
 
-              <form onSubmit={onAssign} className="mt-5 space-y-3">
-                <Field
-                  label="Prestataire"
-                  as="select"
-                  searchable
-                  required
-                  value={providerId}
-                  onChange={(e) => setProviderId(e.target.value)}
-                  placeholder="Nom, métier ou référence…"
-                  options={selectOptions}
-                />
-                <Field
-                  label="Note au client (opt.)"
-                  as="textarea"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-
-                {assignError && <DeskAlert>{assignError}</DeskAlert>}
-                {ok && <p className="text-sm font-medium text-teal-800">{ok}</p>}
-
-                <div className="flex flex-wrap gap-2">
-                  <Button type="submit" disabled={saving || !providerId} withArrow={false}>
-                    {saving
-                      ? "Envoi…"
-                      : item.provider?.id && String(item.provider.id) === String(providerId)
-                        ? "Renvoyer la proposition"
-                        : "Proposer à ce prestataire"}
-                  </Button>
-                  {item.provider?.id && (
-                    <Link
-                      to={`/admin/prestataires/${item.provider.id}`}
-                      className="inline-flex h-11 items-center rounded-full px-4 text-sm font-semibold text-desk-ink/70 hover:bg-desk-canvas"
-                    >
-                      Voir le profil
-                    </Link>
-                  )}
-                </div>
-              </form>
-            </section>
-          )}
-
-          {!canAssign && (
-            <p className="rounded-3xl bg-desk-canvas px-5 py-4 text-sm text-desk-ink/60">
-              Cette commande est {STATUS[item.status]?.toLowerCase() || item.status} : l’assignation n’est plus modifiable.
-            </p>
-          )}
+            {o.review && (
+              <Panel title="Avis du client">
+                <Stars value={o.review.rating} />
+                {o.review.body && <p className="mt-2 text-[0.92rem] text-ink-900/80">{o.review.body}</p>}
+              </Panel>
+            )}
+          </div>
         </div>
-      )}
+      </Screen>
     </>
   );
 }

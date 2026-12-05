@@ -1,674 +1,417 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Link, useOutletContext } from "@/lib/router";
+import Link from "next/link";
 import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Navigation,
-  Package,
-  Plus,
-  Sparkles,
-  Trash2,
-  UserRoundCheck,
-  X,
+  AlarmClock,
+  ArrowRight,
+  Banknote,
+  CalendarClock,
+  ClipboardCheck,
+  Clock3,
+  History,
+  Inbox,
+  LayoutDashboard,
+  MapPinned,
+  Percent,
+  Timer,
+  Truck,
+  UserCheck,
+  UserPlus,
+  Users,
+  Wallet,
 } from "lucide-react";
-import Seo from "../../lib/Seo";
-import { api } from "../../lib/api";
-import Field from "../../components/ui/Field";
-import Button from "../../components/ui/Button";
-import { ArrowHint, AvatarStack, Chip, DeskAlert, DeskHeading, DeskWidget, TONES } from "../../components/admin/DeskUI";
-import DashboardInsights from "../../components/admin/DashboardInsights";
+import { Alert, Content, Empty, Hero, Skeleton } from "@/app-ui/components/ui";
+import { api } from "@/lib/api";
+import { useLoad } from "@/app-ui/lib/useLoad";
+import { useSession } from "@/app-ui/lib/session";
+import { cdf, domainOf, timeAgo } from "@/app-ui/lib/format";
+import { STAGE_TONE } from "@/views/admin/Recruitment";
 
-const STAT_TONES = ["mint", "butter", "lilac", "pink"];
-const STAT_LINKS = {
-  Clients: "/admin/clients",
-  Prestataires: "/admin/prestataires",
-  "En attente": "/admin/prestataires/validation",
-  Approuvés: "/admin/prestataires",
-};
+const LABEL = "text-[0.7rem] font-bold uppercase tracking-[0.07em] text-ink-600";
 
-const ORDER_STATUS = {
-  nouvelle: "Nouvelle",
-  proposee: "Proposée",
-  confirmee: "Confirmée",
-  programmee: "Programmée",
-  en_cours: "En cours",
-  terminee: "Terminée",
-  annulee: "Annulée",
-};
-
-const REMIND_OPTIONS = [
-  { value: 15, label: "15 min avant" },
-  { value: 60, label: "1 h avant" },
-  { value: 120, label: "2 h avant" },
-  { value: 1440, label: "24 h avant" },
-];
-
-function toDayKey(value) {
-  if (!value) return null;
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
 }
 
-function formatDayLabel(dayKey) {
-  if (!dayKey) return "";
-  const [y, m, d] = dayKey.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+const today = () =>
+  new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+const weekLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+
+const when = (iso) =>
+  new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Indicateur chiffré : la valeur domine, le libellé et le contexte restent discrets. */
+function Stat({ icon: Icon, label, value, hint, href, alert = false }) {
+  const body = (
+    <>
+      <span className="flex items-center justify-between gap-2">
+        <span className={`flex min-w-0 items-center gap-2 text-[0.8rem] font-bold ${alert ? "text-coral-800" : "text-ink-600"}`}>
+          <Icon className="size-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+          <span className="truncate">{label}</span>
+        </span>
+        {href && <ArrowRight className="size-4 shrink-0 text-ink-900/25 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
+      </span>
+      <span className={`mt-3 block text-[2rem] font-extrabold leading-none tracking-tight tabular-nums ${alert ? "text-coral-800" : "text-brand-800"}`}>
+        {value}
+      </span>
+      {hint && <span className="mt-1.5 block truncate text-xs text-ink-600">{hint}</span>}
+    </>
+  );
+  const cls = "group block min-w-0 rounded-[1.4rem] bg-white p-4 shadow-card";
+  return href ? (
+    <Link href={href} className={`${cls} app-pressable hover:bg-leaf-50`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
 }
 
-function formatTime(iso) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+function Panel({ icon: Icon, title, href, linkLabel = "Tout voir", children, className = "" }) {
+  return (
+    <section className={`min-w-0 rounded-[1.4rem] bg-white p-4 shadow-card sm:p-5 ${className}`}>
+      <header className="mb-4 flex items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-leaf-100 text-brand-700">
+          <Icon className="size-[1.1rem]" aria-hidden="true" />
+        </span>
+        <h2 className="min-w-0 flex-1 truncate text-[1.02rem] font-extrabold tracking-tight">{title}</h2>
+        {href && (
+          <Link href={href} className="shrink-0 text-sm font-bold text-brand-700 hover:underline">
+            {linkLabel}
+          </Link>
+        )}
+      </header>
+      {children}
+    </section>
+  );
 }
 
-export default function AdminDashboard() {
-  const { query = "" } = useOutletContext() || {};
-  const [stats, setStats] = useState([]);
-  const [insights, setInsights] = useState(null);
-  const [pending, setPending] = useState([]);
-  const [missions, setMissions] = useState([]);
-  const [orders, setOrders] = useState([]);
-  const [appointments, setAppointments] = useState([]);
-  const [error, setError] = useState("");
-  const [selectedDay, setSelectedDay] = useState(() => toDayKey(new Date()));
+/** Entonnoir du recrutement : une barre horizontale par étape, longueur proportionnelle au plus grand effectif. */
+function Funnel({ steps }) {
+  const max = Math.max(1, ...steps.map((s) => s.count));
+  return (
+    <ol className="flex flex-col gap-2.5">
+      {steps.map((s, i) => (
+        <li key={s.key}>
+          <Link
+            href={`/admin/recrutement?stage=${s.key}`}
+            className="group grid grid-cols-[1.4rem_minmax(0,11rem)_1fr_2rem] items-center gap-3 rounded-lg py-0.5 hover:bg-leaf-50"
+            title={`${s.label} : ${s.count} dossier${s.count > 1 ? "s" : ""}`}
+          >
+            <span className="text-xs font-bold tabular-nums text-ink-600">{i + 1}</span>
+            <span className="truncate text-sm font-semibold">{s.label}</span>
+            <span className="h-2.5 overflow-hidden rounded-full bg-[#F1F2EF]">
+              <span
+                className="block h-full rounded-full bg-brand-700 transition-[width] duration-500 group-hover:bg-brand-800"
+                style={{ width: s.count ? `${Math.max(4, (s.count / max) * 100)}%` : "0%" }}
+              />
+            </span>
+            <span className="text-right text-sm font-extrabold tabular-nums">{s.count}</span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
-  const loadAppointments = () =>
-    api.adminAppointments().then((res) => setAppointments(res.items || []));
+/** Candidatures reçues par semaine : colonnes fines, valeur au survol et sur la dernière semaine. */
+function WeeklyBars({ weeks }) {
+  const max = Math.max(1, ...weeks.map((w) => w.count));
+  const total = weeks.reduce((n, w) => n + w.count, 0);
+  const last = weeks.length - 1;
+  return (
+    <div>
+      <p className="text-sm text-ink-600">
+        <span className="text-[1.6rem] font-extrabold tabular-nums text-ink-900">{total}</span> candidature{total > 1 ? "s" : ""} sur 8 semaines
+      </p>
+      <div className="mt-6 flex h-40 items-end gap-2" role="img" aria-label={`Candidatures par semaine : ${weeks.map((w) => `${weekLabel(w.week)} ${w.count}`).join(", ")}`}>
+        {weeks.map((w, i) => (
+          <div key={w.week} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end">
+            <span
+              className={`pointer-events-none absolute inset-x-0 -top-1 text-center text-xs font-bold tabular-nums ${
+                i === last ? "" : "opacity-0 group-hover:opacity-100"
+              }`}
+              style={{ bottom: `calc(${(w.count / max) * 100}% + 0.25rem)`, top: "auto" }}
+            >
+              {w.count}
+            </span>
+            <span
+              className={`block w-full rounded-t-[4px] ${i === last ? "bg-brand-700" : "bg-brand-700/35 group-hover:bg-brand-700/60"}`}
+              style={{ height: w.count ? `${Math.max(4, (w.count / max) * 100)}%` : "2px" }}
+              title={`Semaine du ${weekLabel(w.week)} : ${w.count}`}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2 border-t border-ink-900/[0.08] pt-2">
+        {weeks.map((w, i) => (
+          <span key={w.week} className={`min-w-0 flex-1 truncate text-center text-[0.68rem] ${i === last ? "font-bold text-ink-900" : "text-ink-600"}`}>
+            {weekLabel(w.week)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-  useEffect(() => {
-    Promise.allSettled([
-      api.adminDashboard(),
-      api.adminPrestatairesPending(),
-      api.adminActiveMissions(),
-      api.adminOrders(),
-      api.adminAppointments(),
-    ]).then(([dash, pend, miss, ords, appts]) => {
-      if (dash.status === "fulfilled") {
-        setStats(dash.value.stats || []);
-        setInsights(dash.value);
-      }
-      if (pend.status === "fulfilled") setPending(pend.value.items || []);
-      if (miss.status === "fulfilled") setMissions(miss.value.items || []);
-      if (ords.status === "fulfilled") setOrders(ords.value.items || []);
-      if (appts.status === "fulfilled") setAppointments(appts.value.items || []);
-      const failed = [dash, pend, miss, ords, appts].find((r) => r.status === "rejected");
-      if (failed) setError(failed.reason?.message || "Impossible de charger le tableau de bord.");
-    });
-  }, []);
+function RowLink({ href, title, subtitle, aside }) {
+  return (
+    <li>
+      <Link href={href} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-brand-700/[0.04]">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-bold">{title}</span>
+          {subtitle && <span className="block truncate text-xs text-ink-600">{subtitle}</span>}
+        </span>
+        {aside}
+      </Link>
+    </li>
+  );
+}
 
-  const todayKey = toDayKey(new Date());
-  const stat = (label) => stats.find((s) => s.label === label)?.value ?? 0;
-  const approved = stat("Approuvés");
-  const providersTotal = approved + stat("En attente");
-  const liveMissions = missions.filter((m) => m.trip?.position).length;
+function Quiet({ children }) {
+  return <p className="rounded-xl bg-[#F4F5F3] px-3 py-3 text-sm text-ink-600">{children}</p>;
+}
 
-  const eventsByDay = useMemo(() => {
-    const map = new Map();
-    const push = (day, event) => {
-      if (!day) return;
-      if (!map.has(day)) map.set(day, []);
-      map.get(day).push(event);
-    };
-
-    appointments.forEach((a) => {
-      const day = a.day || toDayKey(a.startsAt);
-      push(day, {
-        key: `a-${a.id}`,
-        kind: "appointment",
-        icon: CalendarDays,
-        tone: "lilac",
-        to: null,
-        appointmentId: a.id,
-        title: a.title,
-        meta: [
-          formatTime(a.startsAt) + (a.endsAt ? ` – ${formatTime(a.endsAt)}` : ""),
-          a.location,
-          a.attendeeName || a.attendeeEmail,
-          a.reminderEnabled ? `Rappel e-mail ${a.remindMinutesBefore} min` : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        sort: a.startsAt || "",
-      });
-    });
-
-    orders.forEach((o) => {
-      const day = toDayKey(o.desiredDate) || toDayKey(o.createdAt);
-      push(day, {
-        key: `o-${o.id}`,
-        kind: "order",
-        icon: Package,
-        tone: "butter",
-        to: `/admin/commandes/${o.id}`,
-        title: o.metier || o.domain || o.reference,
-        meta: [ORDER_STATUS[o.status] || o.status, o.client?.fullName, o.commune].filter(Boolean).join(" · "),
-        sort: o.desiredDate || o.createdAt || "",
-      });
-    });
-
-    pending.forEach((p) => {
-      const day = toDayKey(p.updatedAt) || toDayKey(p.createdAt);
-      push(day, {
-        key: `p-${p.id}`,
-        kind: "validation",
-        icon: UserRoundCheck,
-        tone: "mint",
-        to: `/admin/prestataires/${p.id}`,
-        title: `Validation — ${p.user?.fullName || "Prestataire"}`,
-        meta: [p.metier || p.domain, "Dossier en attente"].filter(Boolean).join(" · "),
-        sort: p.updatedAt || p.createdAt || "",
-      });
-    });
-
-    if (todayKey) {
-      missions.forEach((m) => {
-        push(todayKey, {
-          key: `m-${m.orderId}`,
-          kind: "mission",
-          icon: Navigation,
-          tone: "pink",
-          to: `/admin/missions/${m.orderId}`,
-          title: `Mission — ${m.metier || m.domain || m.reference}`,
-          meta: [m.provider?.fullName, m.destination?.commune || m.destination?.address]
-            .filter(Boolean)
-            .join(" · "),
-          sort: "z",
-        });
-      });
-    }
-
-    for (const [, list] of map) {
-      list.sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
-    }
-    return map;
-  }, [appointments, orders, pending, missions, todayKey]);
-
-  const markedDays = useMemo(() => new Set(eventsByDay.keys()), [eventsByDay]);
-
-  const dayEvents = useMemo(() => {
-    const items = eventsByDay.get(selectedDay) || [];
-    if (!query) return items;
-    const q = query.toLowerCase();
-    return items.filter(
-      (i) => i.title.toLowerCase().includes(q) || String(i.meta || "").toLowerCase().includes(q)
-    );
-  }, [eventsByDay, selectedDay, query]);
-
-  const handleCreated = async () => {
-    await loadAppointments();
-  };
-
-  const handleDeleteAppointment = async (id) => {
-    if (!window.confirm("Supprimer ce rendez-vous ?")) return;
-    try {
-      await api.deleteAdminAppointment(id);
-      setAppointments((prev) => prev.filter((a) => a.id !== id));
-    } catch (err) {
-      setError(err.message || "Suppression impossible.");
-    }
-  };
-
+function RecruitmentSection({ data }) {
+  const k = data.kpis;
   return (
     <>
-      <Seo title="Admin SaaCare" path="/admin/dashboard" noindex />
-      <h1 className="sr-only">Tableau de bord administrateur</h1>
+      <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
+        <Stat icon={Inbox} label="Dossiers en cours" value={k.active} hint={`${k.available} prestataire${k.available > 1 ? "s" : ""} disponible${k.available > 1 ? "s" : ""}`} href="/admin/recrutement" />
+        <Stat icon={UserPlus} label="Nouvelles (30 j)" value={k.new30} hint="Candidatures reçues" href="/admin/recrutement?stage=all&since=30" />
+        <Stat
+          icon={AlarmClock}
+          label="À relancer"
+          value={k.stale}
+          hint={`Sans avancée depuis ${k.staleDays} j`}
+          href="/admin/recrutement?stale=1"
+          alert={k.stale > 0}
+        />
+        <Stat icon={CalendarClock} label="Entretiens (7 j)" value={k.interviews7} hint="Planifiés" />
+      </div>
 
-      {error && (
-        <div className="mb-4">
-          <DeskAlert>{error}</DeskAlert>
-        </div>
-      )}
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] xl:gap-8">
-        <div className="min-w-0 space-y-8">
-          <section>
-            <DeskHeading count={pending.length + missions.length}>Vos activités du jour</DeskHeading>
-            <div className="stagger-in mt-4 grid gap-4 sm:grid-cols-2">
-              <ActivityCard
-                tone="mint"
-                title="Validation"
-                chip={`${pending.length} en attente`}
-                chipIcon={Clock}
-                names={pending.map((p) => p.user?.fullName || "?")}
-                to="/admin/prestataires/validation"
-              />
-              <ActivityCard
-                tone="pink"
-                title="Missions actives"
-                chip={`${liveMissions} en direct`}
-                chipIcon={Navigation}
-                names={missions.map((m) => m.provider?.fullName || "?")}
-                to="/admin/missions"
-              />
+      <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <Panel icon={ClipboardCheck} title="Entonnoir de recrutement" href="/admin/recrutement">
+          <Funnel steps={data.funnel} />
+          <div className="mt-5 grid grid-cols-2 gap-3 border-t border-ink-900/[0.07] pt-4">
+            <div>
+              <p className={`flex items-center gap-1.5 ${LABEL}`}>
+                <Percent className="size-3.5" aria-hidden="true" /> Taux d’admission
+              </p>
+              <p className="mt-1 text-xl font-extrabold tabular-nums">{k.conversion == null ? "—" : `${k.conversion} %`}</p>
             </div>
-          </section>
-
-          <DashboardInsights data={insights} />
-
-          <section>
-            <DeskHeading>Suivi de la plateforme</DeskHeading>
-            <div className="stagger-in mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {stats.map((s, i) => {
-                const to = STAT_LINKS[s.label] || "/admin/dashboard";
-                return (
-                  <DeskWidget key={s.label} to={to} tone={STAT_TONES[i % STAT_TONES.length]} label={`Voir : ${s.label}`}>
-                    <p className="text-sm font-semibold">{s.label}</p>
-                    <div className="mt-3 flex items-end justify-between gap-2">
-                      <p className="text-3xl font-semibold leading-none tracking-tight">{s.value}</p>
-                      <ArrowHint size="sm" />
-                    </div>
-                  </DeskWidget>
-                );
-              })}
+            <div>
+              <p className={`flex items-center gap-1.5 ${LABEL}`}>
+                <Timer className="size-3.5" aria-hidden="true" /> Délai moyen d’activation
+              </p>
+              <p className="mt-1 text-xl font-extrabold tabular-nums">{k.avgDaysToActivation == null ? "—" : `${k.avgDaysToActivation} j`}</p>
             </div>
+          </div>
+        </Panel>
+        <Panel icon={UserPlus} title="Candidatures reçues">
+          <WeeklyBars weeks={data.weekly} />
+        </Panel>
+      </div>
 
-            <div className="mt-4 space-y-4">
-              <ProgressCard
-                tone="butter"
-                category="Prestataires"
-                meta={`${approved}/${providersTotal} dossiers validés`}
-                title="Validation des profils"
-                value={approved}
-                total={providersTotal}
-                to="/admin/prestataires"
-                track="bg-desk-butter-strong"
-              />
-              <ProgressCard
-                tone="pink"
-                category="Missions"
-                meta={`${liveMissions}/${missions.length} signaux GPS en direct`}
-                title="Suivi des trajets"
-                value={liveMissions}
-                total={missions.length}
-                to="/admin/missions"
-                track="bg-[#f3b9d6]"
-              />
-            </div>
-          </section>
-        </div>
-
-        <aside className="min-w-0">
-          <DeskHeading>Calendrier</DeskHeading>
-          <MonthCalendar marked={markedDays} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
-          <DayAgenda
-            dayKey={selectedDay}
-            events={dayEvents}
-            onClear={() => setSelectedDay(todayKey)}
-            isToday={selectedDay === todayKey}
-            onCreated={handleCreated}
-            onDeleteAppointment={handleDeleteAppointment}
-          />
-        </aside>
+      <div className="grid gap-4 @3xl:grid-cols-2">
+        <Panel icon={CalendarClock} title="Prochains entretiens">
+          {data.interviews.length ? (
+            <ul className="flex flex-col">
+              {data.interviews.map((i) => (
+                <RowLink
+                  key={i.id}
+                  href={`/admin/recrutement/${i.applicationId}`}
+                  title={i.candidate}
+                  subtitle={[i.mode === "visio" ? "Visio" : i.mode === "telephone" ? "Téléphone" : "Sur place", i.interviewer].filter(Boolean).join(" · ")}
+                  aside={<span className="shrink-0 rounded-full bg-leaf-100 px-2.5 py-0.5 text-xs font-bold text-brand-700">{when(i.scheduledAt)}</span>}
+                />
+              ))}
+            </ul>
+          ) : (
+            <Quiet>Aucun entretien planifié dans les 7 prochains jours.</Quiet>
+          )}
+        </Panel>
+        <Panel icon={AlarmClock} title="Dossiers à relancer" href="/admin/recrutement?stale=1">
+          {data.stale.length ? (
+            <ul className="flex flex-col">
+              {data.stale.map((a) => (
+                <RowLink
+                  key={a.id}
+                  href={`/admin/recrutement/${a.id}`}
+                  title={a.candidate}
+                  subtitle={[a.stageLabel, a.metier].filter(Boolean).join(" · ")}
+                  aside={
+                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${STAGE_TONE[a.stage] || "bg-[#F4F5F3]"}`}>
+                      {a.days != null ? `${a.days} j` : "—"}
+                    </span>
+                  }
+                />
+              ))}
+            </ul>
+          ) : (
+            <Quiet>Tous les dossiers avancent : rien à relancer.</Quiet>
+          )}
+        </Panel>
       </div>
     </>
   );
 }
 
-function DayAgenda({ dayKey, events, onClear, isToday, onCreated, onDeleteAppointment }) {
-  const [showForm, setShowForm] = useState(false);
-
-  if (!dayKey) return null;
-
+function ProvidersPanel({ data }) {
+  const max = Math.max(1, ...data.byDomain.map((d) => d.count));
   return (
-    <section className="mt-4 rounded-3xl bg-white p-4 sm:p-5" aria-live="polite">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-desk-ink/50">
-            <CalendarDays className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-            Agenda
-            {isToday ? " · Aujourd’hui" : ""}
-          </p>
-          <h2 className="mt-1 text-base font-semibold capitalize leading-snug tracking-tight text-desk-ink">
-            {formatDayLabel(dayKey)}
-          </h2>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex h-8 items-center gap-1 rounded-full bg-desk-canvas px-2.5 text-xs font-semibold text-desk-ink transition-colors hover:bg-desk-mint"
-            aria-expanded={showForm}
-          >
-            <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-            RDV
-          </button>
-          {!isToday && (
-            <button
-              type="button"
-              onClick={onClear}
-              className="inline-flex size-8 items-center justify-center rounded-full text-desk-ink/40 transition-colors hover:bg-desk-canvas hover:text-desk-ink"
-              aria-label="Revenir à aujourd’hui"
-              title="Aujourd’hui"
-            >
-              <X className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {showForm && (
-        <AppointmentForm
-          dayKey={dayKey}
-          onCancel={() => setShowForm(false)}
-          onCreated={async () => {
-            setShowForm(false);
-            await onCreated?.();
-          }}
-        />
-      )}
-
-      <ul className="mt-4 space-y-2.5">
-        {events.map((event) => {
-          const { key, icon: Icon, to, title, meta, tone, kind, appointmentId } = event;
-          const body = (
-            <>
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white">
-                <Icon className="size-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1 pt-0.5">
-                <span className="block text-sm font-semibold leading-snug">{title}</span>
-                {meta && <span className="mt-0.5 block text-xs text-desk-ink/60">{meta}</span>}
-              </span>
-            </>
-          );
-
-          return (
-            <li key={key} className="relative">
-              {to ? (
-                <Link
-                  to={to}
-                  className={`flex items-start gap-3 rounded-2xl p-3 transition-colors hover:opacity-90 ${TONES[tone] || TONES.mint}`}
-                >
-                  {body}
-                </Link>
-              ) : (
-                <div className={`flex items-start gap-3 rounded-2xl p-3 ${TONES[tone] || TONES.mint}`}>
-                  {body}
-                  {kind === "appointment" && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteAppointment?.(appointmentId)}
-                      className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-desk-ink/50 transition-colors hover:bg-white hover:text-coral-700"
-                      aria-label="Supprimer le rendez-vous"
-                      title="Supprimer"
-                    >
-                      <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-        {!events.length && !showForm && (
-          <li className="rounded-2xl bg-desk-canvas px-4 py-5 text-center text-sm text-desk-ink/55">
-            Aucun événement pour cette date.
-            <button
-              type="button"
-              onClick={() => setShowForm(true)}
-              className="mt-1 block w-full font-semibold text-desk-ink underline-offset-2 hover:underline"
-            >
-              Ajouter un rendez-vous
-            </button>
-          </li>
-        )}
-      </ul>
-    </section>
-  );
-}
-
-function AppointmentForm({ dayKey, onCancel, onCreated }) {
-  const [title, setTitle] = useState("");
-  const [time, setTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("");
-  const [location, setLocation] = useState("");
-  const [attendeeName, setAttendeeName] = useState("");
-  const [attendeeEmail, setAttendeeEmail] = useState("");
-  const [notes, setNotes] = useState("");
-  const [reminderEnabled, setReminderEnabled] = useState(true);
-  const [remindMinutesBefore, setRemindMinutesBefore] = useState(60);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setFormError("");
-    try {
-      const startsAt = new Date(`${dayKey}T${time}:00`);
-      if (Number.isNaN(startsAt.getTime())) throw new Error("Horaires invalides.");
-      let endsAt;
-      if (endTime) {
-        endsAt = new Date(`${dayKey}T${endTime}:00`);
-        if (Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) {
-          throw new Error("L’heure de fin doit être après le début.");
-        }
-      }
-      await api.createAdminAppointment({
-        title: title.trim(),
-        notes: notes.trim() || null,
-        location: location.trim() || null,
-        startsAt: startsAt.toISOString(),
-        endsAt: endsAt ? endsAt.toISOString() : null,
-        attendeeName: attendeeName.trim() || null,
-        attendeeEmail: attendeeEmail.trim() || null,
-        reminderEnabled,
-        remindMinutesBefore: reminderEnabled ? Number(remindMinutesBefore) : 60,
-      });
-      await onCreated?.();
-    } catch (err) {
-      setFormError(err.message || "Enregistrement impossible.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-3 rounded-2xl bg-desk-canvas p-3.5">
-      <p className="text-sm font-semibold">Nouveau rendez-vous</p>
-      {formError && <DeskAlert>{formError}</DeskAlert>}
-      <Field label="Titre" name="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Début" name="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
-        <Field label="Fin (opt.)" name="endTime" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-      </div>
-      <Field label="Lieu" name="location" value={location} onChange={(e) => setLocation(e.target.value)} />
-      <Field
-        label="Participant"
-        name="attendeeName"
-        value={attendeeName}
-        onChange={(e) => setAttendeeName(e.target.value)}
-      />
-      <Field
-        label="E-mail rappel"
-        name="attendeeEmail"
-        type="email"
-        value={attendeeEmail}
-        onChange={(e) => setAttendeeEmail(e.target.value)}
-        hint="Aussi envoyé à votre compte admin"
-      />
-      <Field
-        label="Notes"
-        name="notes"
-        as="textarea"
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-      />
-      <label className="flex items-center gap-2 text-sm font-medium text-desk-ink">
-        <input
-          type="checkbox"
-          checked={reminderEnabled}
-          onChange={(e) => setReminderEnabled(e.target.checked)}
-          className="size-4 rounded border-desk-ink/30"
-        />
-        Rappel par e-mail
-      </label>
-      {reminderEnabled && (
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-desk-ink/70">Délai</span>
-          <select
-            value={remindMinutesBefore}
-            onChange={(e) => setRemindMinutesBefore(Number(e.target.value))}
-            className="w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm outline-none ring-1 ring-desk-ink/10 focus:ring-desk-ink/30"
-          >
-            {REMIND_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <div className="flex flex-wrap gap-2 pt-1">
-        <Button type="submit" disabled={saving || !title.trim()} withArrow={false}>
-          {saving ? "Enregistrement…" : "Enregistrer"}
-        </Button>
-        <Button type="button" variant="ghost" onClick={onCancel} withArrow={false}>
-          Annuler
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function ActivityCard({ tone, title, chip, chipIcon, names, to }) {
-  return (
-    <Link
-      to={to}
-      className={`group relative flex min-h-[10.5rem] flex-col justify-end rounded-3xl p-5 transition-[transform,opacity] duration-200 hover:-translate-y-0.5 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-desk-ink ${TONES[tone]}`}
-      aria-label={`Ouvrir : ${title}`}
-    >
-      <Chip icon={chipIcon} className="absolute right-4 top-4">
-        {chip}
-      </Chip>
-      <div className="min-h-8">
-        <AvatarStack names={names} />
-      </div>
-      <div className="mt-2 flex items-end justify-between gap-3">
-        <h3 className="text-xl font-semibold leading-tight tracking-tight">{title}</h3>
-        <ArrowHint />
-      </div>
-    </Link>
-  );
-}
-
-function ProgressCard({ tone, category, meta, title, value, total, to, track }) {
-  const pct = total ? Math.round((value / total) * 100) : 0;
-  return (
-    <Link
-      to={to}
-      className={`group block rounded-3xl p-5 transition-[transform,opacity] duration-200 hover:-translate-y-0.5 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-desk-ink ${TONES[tone]}`}
-      aria-label={`Ouvrir : ${title}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <p className="inline-flex items-center gap-2.5 text-sm font-semibold">
-          <span className="flex size-10 items-center justify-center rounded-full bg-white">
-            <Sparkles className="size-4" aria-hidden="true" />
-          </span>
-          {category}
-        </p>
-        <ArrowHint />
-      </div>
-      <p className="mt-4 text-sm text-desk-ink/70">{meta}</p>
-      <h3 className="mt-1 text-xl font-semibold leading-tight tracking-tight">{title}</h3>
-      <div
-        className={`mt-3 h-2 overflow-hidden rounded-full ${track}`}
-        role="progressbar"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={title}
-      >
-        <div className="h-full rounded-full bg-desk-ink transition-[width] duration-700" style={{ width: `${pct}%` }} />
-      </div>
-    </Link>
-  );
-}
-
-const WEEKDAYS = ["LUN", "MAR", "MER", "JEU", "VEN", "SAM", "DIM"];
-
-function MonthCalendar({ marked = new Set(), selectedDay, onSelectDay }) {
-  const today = new Date();
-  const todayKey = toDayKey(today);
-  const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
-  const year = cursor.getFullYear();
-  const month = cursor.getMonth();
-
-  const offset = (new Date(year, month, 1).getDay() + 6) % 7;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells = Math.ceil((offset + daysInMonth) / 7) * 7;
-  const days = Array.from({ length: cells }, (_, i) => new Date(year, month, i - offset + 1));
-
-  const label = cursor.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-  const move = (delta) => setCursor(new Date(year, month + delta, 1));
-
-  return (
-    <div className="mt-4 rounded-3xl bg-white p-4 sm:p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-lg font-semibold capitalize tracking-tight">{label}</p>
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => move(-1)} className="rounded-full p-1.5 hover:bg-desk-canvas" aria-label="Mois précédent">
-            <ChevronLeft className="size-5" strokeWidth={1.5} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => move(1)} className="rounded-full p-1.5 hover:bg-desk-canvas" aria-label="Mois suivant">
-            <ChevronRight className="size-5" strokeWidth={1.5} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div className="mt-4 grid grid-cols-7 gap-y-1.5 text-center">
-        {WEEKDAYS.map((d) => (
-          <span key={d} className="pb-0.5 text-[0.7rem] font-medium text-desk-ink/70">
-            {d}
-          </span>
+    <Panel icon={Users} title="Réseau de prestataires" href="/admin/prestataires">
+      <dl className="grid grid-cols-3 gap-2.5">
+        {[
+          ["Validés", data.approved, "text-brand-800"],
+          ["À valider", data.pending, "text-flame-500"],
+          ["Suspendus", data.suspended, "text-ink-900"],
+        ].map(([label, value, tone]) => (
+          <div key={label} className="rounded-2xl bg-[#F4F5F3] p-3">
+            <dt className={LABEL}>{label}</dt>
+            <dd className={`mt-1 text-2xl font-extrabold tabular-nums ${tone}`}>{value}</dd>
+          </div>
         ))}
-        {days.map((d, i) => {
-          const dayKey = toDayKey(d);
-          const inMonth = d.getMonth() === month;
-          const isToday = dayKey === todayKey;
-          const isSelected = dayKey === selectedDay;
-          const isEdge = !inMonth && (i === 0 || i === days.length - 1);
-          const hasEvents = marked.has(dayKey);
+      </dl>
+      <p className={`mb-2.5 mt-5 flex items-center gap-1.5 ${LABEL}`}>
+        <MapPinned className="size-3.5" aria-hidden="true" /> Prestataires validés par pôle
+      </p>
+      {data.byDomain.length ? (
+        <ul className="flex flex-col gap-2">
+          {data.byDomain.map((d) => {
+            const { name, icon: Icon } = domainOf(d.domain, d.domain);
+            return (
+              <li key={d.domain} className="grid grid-cols-[1.25rem_6.5rem_1fr_2rem] items-center gap-2.5" title={`${name} : ${d.count}`}>
+                <Icon className="size-4 text-brand-700" aria-hidden="true" />
+                <span className="truncate text-sm font-semibold">{name}</span>
+                <span className="h-2 overflow-hidden rounded-full bg-[#F1F2EF]">
+                  <span className="block h-full rounded-full bg-brand-700" style={{ width: `${Math.max(4, (d.count / max) * 100)}%` }} />
+                </span>
+                <span className="text-right text-sm font-extrabold tabular-nums">{d.count}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Quiet>Aucun prestataire validé pour l’instant.</Quiet>
+      )}
+    </Panel>
+  );
+}
 
-          let cls = "text-desk-ink hover:bg-desk-canvas";
-          if (isSelected) cls = "bg-desk-ink text-white";
-          else if (isToday) cls = "bg-desk-mint text-desk-ink ring-1 ring-desk-ink/15";
-          else if (hasEvents) cls = "bg-desk-mint/70 text-desk-ink hover:bg-desk-mint";
-          else if (isEdge) cls = "border border-dashed border-desk-ink/40 text-desk-ink/55 hover:bg-desk-canvas";
-          else if (!inMonth) cls = "text-desk-ink/35 hover:bg-desk-canvas/80";
+function ActivityPanel({ items }) {
+  return (
+    <Panel icon={History} title="Activité récente" href="/admin/journal" linkLabel="Journal">
+      {items.length ? (
+        <ol className="relative flex flex-col gap-3.5 before:absolute before:bottom-2 before:left-[0.3rem] before:top-2 before:w-px before:bg-ink-900/10">
+          {items.map((e) => (
+            <li key={e.id} className="relative flex gap-3 pl-0">
+              <span className="relative z-10 mt-1.5 size-2.5 shrink-0 rounded-full bg-brand-700 ring-4 ring-white" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold leading-snug">{e.summary || e.action}</span>
+                <span className="block text-xs text-ink-600">
+                  {e.actor?.fullName || "Système"} · {timeAgo(e.createdAt)}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <Quiet>Aucune action enregistrée pour le moment.</Quiet>
+      )}
+    </Panel>
+  );
+}
 
-          return (
-            <span key={`${dayKey}-${i}`} className="flex justify-center">
-              <button
-                type="button"
-                onClick={() => onSelectDay?.(dayKey)}
-                className={`relative flex size-8 items-center justify-center rounded-full text-sm font-semibold transition-colors sm:size-9 ${cls}`}
-                aria-current={isToday ? "date" : undefined}
-                aria-pressed={isSelected}
-                aria-label={formatDayLabel(dayKey)}
-              >
-                {d.getDate()}
-                {hasEvents && !isSelected && (
-                  <span className="absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-desk-ink/50" aria-hidden="true" />
+function OperationsPanel({ ops, fin }) {
+  return (
+    <Panel icon={Truck} title="Exploitation">
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
+        {ops && (
+          <>
+            <div>
+              <dt className={LABEL}>Commandes ouvertes</dt>
+              <dd className="mt-1 text-xl font-extrabold tabular-nums">{ops.open}</dd>
+            </div>
+            <div>
+              <dt className={LABEL}>À affecter</dt>
+              <dd className={`mt-1 text-xl font-extrabold tabular-nums ${ops.toAssign ? "text-coral-800" : ""}`}>{ops.toAssign}</dd>
+            </div>
+            <div>
+              <dt className={LABEL}>Prestataires en route</dt>
+              <dd className="mt-1 text-xl font-extrabold tabular-nums">{ops.live}</dd>
+            </div>
+            <div>
+              <dt className={LABEL}>Nouvelles demandes</dt>
+              <dd className="mt-1 text-xl font-extrabold tabular-nums">{ops.leads}</dd>
+            </div>
+          </>
+        )}
+        {fin && (
+          <>
+            <div>
+              <dt className={`flex items-center gap-1.5 ${LABEL}`}>
+                <Banknote className="size-3.5" aria-hidden="true" /> Encaissé (30 j)
+              </dt>
+              <dd className="mt-1 text-xl font-extrabold tabular-nums">{cdf(fin.revenue30)}</dd>
+            </div>
+            <div>
+              <dt className={`flex items-center gap-1.5 ${LABEL}`}>
+                <Wallet className="size-3.5" aria-hidden="true" /> À verser
+              </dt>
+              <dd className="mt-1 text-xl font-extrabold tabular-nums">{cdf(fin.payoutsDue)}</dd>
+              <dd className="text-xs text-ink-600">
+                {fin.payoutsDueCount} versement{fin.payoutsDueCount > 1 ? "s" : ""} · {fin.pendingPayments} paiement{fin.pendingPayments > 1 ? "s" : ""} à confirmer
+              </dd>
+            </div>
+          </>
+        )}
+      </dl>
+    </Panel>
+  );
+}
+
+/** Tableau de bord du back-office : vue d'ensemble composée selon les permissions de l'agent. */
+export default function AdminDashboard() {
+  const { user } = useSession();
+  const { data, error, loading } = useLoad(() => api.adminOverview(), []);
+  const first = (user?.fullName || "").split(" ")[0];
+  const empty = data && !data.recruitment && !data.providers && !data.operations && !data.finance && !data.activity;
+
+  return (
+    <>
+      <Hero title={`${greeting()}${first ? `, ${first}` : ""}`} subtitle={`Vue d’ensemble · ${today()}`} user={user} />
+      <Content>
+        <Alert>{error}</Alert>
+        {loading ? (
+          <Skeleton rows={5} />
+        ) : empty ? (
+          <Empty icon={LayoutDashboard} title="Aucun indicateur disponible">
+            Votre profil ne donne accès à aucun module suivi par le tableau de bord.
+          </Empty>
+        ) : data ? (
+          <div className="@container flex flex-col gap-4">
+            {data.recruitment && <RecruitmentSection data={data.recruitment} />}
+            {(data.providers || data.activity || data.operations || data.finance) && (
+              <div className="grid gap-4 @4xl:grid-cols-2 @4xl:items-start">
+                {(data.providers || data.operations || data.finance) && (
+                  <div className="flex min-w-0 flex-col gap-4">
+                    {data.providers && <ProvidersPanel data={data.providers} />}
+                    {(data.operations || data.finance) && <OperationsPanel ops={data.operations} fin={data.finance} />}
+                  </div>
                 )}
-              </button>
-            </span>
-          );
-        })}
-      </div>
-    </div>
+                {data.activity && <ActivityPanel items={data.activity} />}
+              </div>
+            )}
+            <p className="flex items-center gap-1.5 text-xs text-ink-600">
+              <Clock3 className="size-3.5" aria-hidden="true" /> Données au {new Date(data.generatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+              <UserCheck className="ml-2 size-3.5" aria-hidden="true" /> Blocs affichés selon vos accès
+            </p>
+          </div>
+        ) : null}
+      </Content>
+    </>
   );
 }

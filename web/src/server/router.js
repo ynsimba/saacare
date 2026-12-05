@@ -1,5 +1,6 @@
 import { authenticate, requireRole, requireSuperAdmin } from "./auth.js";
 import { HttpError, clientIp, corsHeaders, json, rateLimit } from "./http.js";
+import { requirePermission } from "./rbac.js";
 
 /**
  * Mini-routeur de l'API REST (/api/*), servi par un seul route handler Next.js.
@@ -96,7 +97,7 @@ export class Router {
         const [max, windowSec, bucket = route.pattern] = opts.limit;
         rateLimit(`${bucket}:${ctx.ip}`, max, windowSec);
       }
-      if (opts.auth || opts.roles || opts.superAdmin) {
+      if (opts.auth || opts.roles || opts.superAdmin || opts.perm) {
         const session = await authenticate(request);
         if (!session) throw new HttpError(401, "Session expirée. Reconnectez-vous.");
         ctx.user = session.user;
@@ -104,6 +105,8 @@ export class Router {
         rateLimit(`api:${ctx.user.id}`, 240, 60);
         if (opts.roles) requireRole(ctx, ...opts.roles);
         if (opts.superAdmin) requireSuperAdmin(ctx);
+        // `perm` : une permission ou une liste (l'une d'elles suffit), voir rbac.js.
+        if (opts.perm) await requirePermission(ctx, ...[].concat(opts.perm));
       }
 
       const result = await route.handler(ctx);

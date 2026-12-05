@@ -26,7 +26,11 @@ cp "$ROOT/web/.env.example" "$APP/.env.example"
 
 echo "==> Dépendances et compilation"
 cd "$APP"
-[ -d node_modules ] && [ node_modules -nt package-lock.json ] || npm ci --no-audit --no-fund
+# Réinstalle quand package.json (ou le verrou, s'il existe) est plus récent que node_modules.
+if [ ! -d node_modules ] || [ package.json -nt node_modules ] || { [ -f package-lock.json ] && [ package-lock.json -nt node_modules ]; }; then
+  if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+  touch node_modules
+fi
 npx prisma generate
 NODE_ENV=production npx next build
 

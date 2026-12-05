@@ -8,6 +8,7 @@ import PageHero from "../components/ui/PageHero";
 import Reveal from "../components/ui/Reveal";
 import Field from "../components/ui/Field";
 import Button from "../components/ui/Button";
+import EmailCodeField from "../components/ui/EmailCodeField";
 import { homeForRole, useAuth } from "../lib/auth";
 import { COMMUNES } from "../data/providerForm";
 
@@ -16,6 +17,7 @@ export default function RegisterClient() {
   const navigate = useNavigate();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [emailCode, setEmailCode] = useState({ email: "", challenge: "", code: "" });
   const [form, setForm] = useState({
     fullName: "",
     email: "",
@@ -43,6 +45,14 @@ export default function RegisterClient() {
       setError("Les mots de passe ne correspondent pas.");
       return;
     }
+    if (!emailCode.challenge) {
+      setError("Confirmez votre e-mail : cliquez sur « Recevoir le code » puis saisissez-le.");
+      return;
+    }
+    if (emailCode.code.length !== 6) {
+      setError("Saisissez le code à 6 chiffres reçu par e-mail.");
+      return;
+    }
     setSending(true);
     try {
       const nextUser = await register({
@@ -53,6 +63,8 @@ export default function RegisterClient() {
         commune: form.commune,
         address: form.address.trim(),
         password: form.password,
+        emailChallenge: emailCode.challenge,
+        emailCode: emailCode.code,
       });
       navigate(homeForRole(nextUser.role), { replace: true });
     } catch (err) {
@@ -137,6 +149,8 @@ export default function RegisterClient() {
                   onChange={set("confirmPassword")}
                   autoComplete="new-password"
                 />
+
+                <EmailCodeField email={form.email} value={emailCode} onChange={setEmailCode} />
 
                 {error && (
                   <p className="rounded-lg border border-coral-500/30 bg-coral-100/60 px-3 py-2 text-sm text-coral-800" role="alert">

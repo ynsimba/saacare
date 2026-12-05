@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { HttpError, forbidden, notFound, optDate, optNum, optStr, validate } from "../http.js";
 import { notify } from "../notify.js";
+import { resolveDocument } from "../media.js";
 import { createPayoutForCompletedOrder } from "../payouts.js";
 import * as S from "../serializers.js";
 import {
@@ -246,6 +247,17 @@ export function registerPrestataireRoutes(r) {
     };
   });
 
+  /** Photo du profil : la photo d'identité du dossier, celle que voit le back-office. */
+  r.get("/photo", async (ctx) => {
+    const profile = profileOf(ctx);
+    const row = await prisma.providerProfile.findUnique({ where: { id: profile.id }, select: { applicationDocuments: true, avatar: true } });
+    if (row?.avatar) return { photo: row.avatar }; // photo de profil définie par l'admin
+    const docs = row?.applicationDocuments && typeof row.applicationDocuments === "object" ? row.applicationDocuments : {};
+    const doc = await resolveDocument(docs.photo, "photo");
+    const ok = doc?.dataUrl && /^data:image\/(jpeg|png|webp);base64,/.test(doc.dataUrl);
+    return { photo: ok ? doc.dataUrl : null };
+  });
+
   r.get("/versements", async (ctx) => {
     const profile = profileOf(ctx);
     const status = ["a_verser", "verse", "annule"].includes(ctx.query.get("status")) ? ctx.query.get("status") : undefined;
@@ -303,6 +315,14 @@ export function registerPrestataireRoutes(r) {
       type: "order",
       link: `/client/commandes/${fresh.id}/suivi`,
     });
+    const { notifyAdmins } = await import("../notify.js");
+    await notifyAdmins({
+      title: "Course acceptée",
+      body: `${fresh.reference} acceptée par ${ctx.user.fullName || "le prestataire"}.`,
+      type: "order",
+      link: `/admin/commandes/${fresh.id}`,
+      permission: "requests.view",
+    }).catch(() => {});
     return { item: await serializeMission(fresh, null), message: "Course acceptée." };
   });
 

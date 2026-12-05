@@ -8,6 +8,7 @@ import AppTabBar from "./AppTabBar";
 import BottomSheet from "../ui/BottomSheet";
 import { PHONE, PHONE_HREF, WHATSAPP_HREF, HOURS } from "../../data/site";
 import { homeForRole, useAuth } from "../../lib/auth";
+import { APP_LOGIN } from "../../lib/appLinks";
 import { springs } from "../../lib/motion";
 
 const CONTACT_ACTIONS = [
@@ -49,10 +50,11 @@ export default function MobileCallBar() {
     user
       ? { to: homeForRole(user.role), label: "Mon espace", short: "Espace", icon: UserRound }
       : {
-          to: "/login",
+          key: "compte",
           label: "Compte",
           icon: UserRound,
-          match: (p) => p === "/login" || p.startsWith("/inscription"),
+          // La connexion se fait dans l'application.
+          onClick: () => window.location.assign(APP_LOGIN),
         },
   ];
 

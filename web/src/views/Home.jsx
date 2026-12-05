@@ -1,16 +1,11 @@
 "use client";
 
 import Seo, { SITE } from "../lib/Seo";
-import Hero from "../components/sections/Hero";
-import StatsBand from "../components/sections/StatsBand";
-import DomainsGrid from "../components/sections/DomainsGrid";
-import SaaTrustTimeline from "../components/sections/SaaTrustTimeline";
-import HowItWorks from "../components/sections/HowItWorks";
-import WhyChoose from "../components/sections/WhyChoose";
-import Testimonials from "../components/sections/Testimonials";
-import AudienceBlocks from "../components/sections/AudienceBlocks";
+import ImmersiveHero from "../components/home/ImmersiveHero";
+import ServicesRail from "../components/home/ServicesRail";
+import TrustDossier from "../components/home/TrustDossier";
+import { Audiences, FinalCta, HowSteps, Proof } from "../components/home/Story";
 import HomeFaq from "../components/sections/HomeFaq";
-import CTASection from "../components/sections/CTASection";
 import { homeFaq } from "../data/content";
 
 /**
@@ -48,16 +43,16 @@ export default function Home() {
           },
         ]}
       />
-      <Hero />
-      <StatsBand />
-      <DomainsGrid />
-      <SaaTrustTimeline />
-      <HowItWorks compact />
-      <WhyChoose />
-      <Testimonials />
-      <AudienceBlocks />
+      {/* Récit : on découvre des intervenants au travail, on choisit un service, on suit la vérification,
+          puis la demande, les preuves, les autres publics et l'appel final. */}
+      <ImmersiveHero />
+      <ServicesRail />
+      <TrustDossier />
+      <HowSteps />
+      <Proof />
+      <Audiences />
       <HomeFaq />
-      <CTASection />
+      <FinalCta />
     </>
   );
 }

@@ -19,9 +19,19 @@ export function SessionProvider({ children }) {
   useEffect(() => {
     (async () => {
       try {
-        if (await loadToken()) await refresh();
-      } catch {
-        await saveToken(null);
+        if (await loadToken()) {
+          try {
+            await refresh();
+          } catch (err) {
+            // Coupure réseau ou serveur lent : on réessaie une fois avant d'abandonner.
+            if (err?.status === 401) throw err;
+            await new Promise((r) => setTimeout(r, 1200));
+            await refresh();
+          }
+        }
+      } catch (err) {
+        // Seul un refus du serveur (session expirée) efface la session ; un échec réseau la conserve.
+        if (err?.status === 401) await saveToken(null);
       } finally {
         setReady(true);
       }

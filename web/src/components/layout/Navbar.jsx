@@ -13,6 +13,7 @@ import { THEME } from "../../lib/theme";
 import { EASE, haptic, springs, useIsReducedMotion } from "../../lib/motion";
 import { useNavTheme } from "../../lib/navTheme";
 import { homeForRole, useAuth } from "../../lib/auth";
+import { APP_LOGIN, APP_SIGNUP } from "../../lib/appLinks";
 
 /** Menu principal du cahier des charges §2.1. */
 const NAV_LINKS = [
@@ -138,7 +139,7 @@ export default function Navbar() {
       className="fixed inset-x-0 top-0 z-50 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:px-5 sm:pt-[calc(env(safe-area-inset-top)+0.75rem)]"
     >
       <nav
-        className="relative isolate mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-full pl-4 pr-2 sm:h-16 sm:pl-6 sm:pr-2.5"
+        className="relative isolate mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-2xl pl-4 pr-2 sm:h-16 sm:pl-5 sm:pr-2.5"
         aria-label="Navigation principale"
       >
         {/* Verre liquide : la barre flotte au-dessus du contenu, plus dense une fois la page défilée */}
@@ -147,7 +148,7 @@ export default function Navbar() {
           initial={false}
           animate={{ opacity: onDark ? 0.18 : 1, scale: scrolled ? 1 : 1.01 }}
           transition={{ type: "spring", stiffness: 260, damping: 28 }}
-          className="glass-capsule absolute inset-0 -z-10 rounded-full"
+          className="glass-capsule absolute inset-0 -z-10 rounded-2xl"
         />
         <Logo dark={onDark} />
 
@@ -279,13 +280,13 @@ export default function Navbar() {
         {/* ---------- Actions (grand écran) ---------- */}
         <div className="hidden items-center gap-2 xl:flex">
           {!authLoading && !user && (
-            <Button to="/inscription/client" variant={onDark ? "glass" : "outline"} size="sm" magnetic>
+            <Button href={APP_SIGNUP} variant={onDark ? "glass" : "outline"} size="sm" magnetic>
               S’inscrire
             </Button>
           )}
           {!authLoading && (
             <Button
-              to={user ? espaceTo : "/login"}
+              {...(user ? { to: espaceTo } : { href: APP_LOGIN })}
               variant={onDark ? "onDark" : "primary"}
               size="sm"
               magnetic
@@ -330,12 +331,12 @@ export default function Navbar() {
         <div id="mobile-menu">
           <div className="grid grid-cols-2 gap-2">
             {!user && (
-              <Button to="/inscription/client" variant="outline" size="lg" className="tap w-full rounded-2xl">
+              <Button href={APP_SIGNUP} variant="outline" size="lg" className="tap w-full rounded-2xl">
                 S’inscrire
               </Button>
             )}
             <Button
-              to={user ? espaceTo : "/login"}
+              {...(user ? { to: espaceTo } : { href: APP_LOGIN })}
               variant="primary"
               size="lg"
               className={`tap w-full rounded-2xl ${user ? "col-span-2" : ""}`}

@@ -14,8 +14,8 @@ export default function StatsBand({ items = commitments, title = "Nos engagement
   return (
     <Section3D variant="up" className="bg-paper-100">
       {/* Panneau flottant (même langage que la navigation et le cadre photo du hero) */}
-      <section className="bg-paper-100 px-3 pb-6 sm:px-5 sm:pb-10">
-        <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-navy-800 to-navy-900 px-5 py-6 shadow-[0_30px_60px_-30px_rgba(1,67,61,0.6)] sm:rounded-[2.5rem] sm:px-10 sm:py-14 lg:px-14">
+      <section className="bg-paper-100 px-4 pb-6 sm:px-6 sm:pb-10 lg:px-8">
+        <div className="relative isolate mx-auto max-w-6xl overflow-hidden rounded-[1.75rem] bg-teal-700 px-6 py-8 sm:px-12 sm:py-14">
         <div className="pattern-rays pointer-events-none absolute -right-16 -top-10 -z-10 h-64 w-96 opacity-[0.07]" aria-hidden="true" />
         <div className="relative">
           <Eyebrow tone="text-gold-200">{title}</Eyebrow>

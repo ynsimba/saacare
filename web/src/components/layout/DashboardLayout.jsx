@@ -4,32 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "@/lib/router";
 import { motion } from "motion/react";
 import {
-  LayoutDashboard,
   Navigation,
   LogOut,
-  ClipboardCheck,
-  Users,
-  Clock,
-  CalendarDays,
-  CreditCard,
-  Settings,
-  BarChart3,
-  Package,
-  UserCog,
-  ScrollText,
-  Calculator,
-  LineChart,
-  Database,
-  Tags,
   LayoutGrid,
   ChevronRight,
-  Wallet,
-  Star,
 } from "lucide-react";
 import { homeForRole, useAuth } from "../../lib/auth";
 import ClientProfileShell from "./ClientProfileShell";
 import PrestataireProfileShell from "./PrestataireProfileShell";
-import AdminShell from "../admin/AdminShell";
+import AdminAppShell from "@/app-ui/components/AdminAppShell";
+import DeskSidebar, { DeskFrame } from "./DeskSidebar";
 import { ProviderTripTrackingProvider } from "../tracking/ProviderTripTracking";
 import MissionOfferModal from "../tracking/MissionOfferModal";
 import { CLIENT_NAV, PRESTATAIRE_NAV, SpaceNav } from "./SpaceNav";
@@ -39,13 +23,6 @@ import { springs, useIsCoarsePointer, useIsReducedMotion } from "../../lib/motio
 
 export { CLIENT_NAV, PRESTATAIRE_NAV, SpaceNav };
 
-const SUPER_ADMIN_NAV = [
-  { to: "/admin/utilisateurs", label: "Utilisateurs", icon: UserCog, match: "users" },
-  { to: "/admin/journal-connexions", label: "Journal connexions", icon: ScrollText, end: true },
-  { to: "/admin/comptabilite", label: "Comptabilité", icon: Calculator, end: true },
-  { to: "/admin/statistiques", label: "Statistiques", icon: LineChart, end: true },
-  { to: "/admin/donnees", label: "Données", icon: Database, end: true },
-];
 
 /** Onglets prioritaires de la barre basse ; le reste passe dans « Plus ». */
 const CLIENT_TABS = ["/client/dashboard", "/client/reservations", "/client/messages", "/client/paiements", "/client/profil"];
@@ -155,26 +132,6 @@ function ScreenTransition({ children }) {
 }
 
 function navForUser(user) {
-  if (user?.role === "admin") {
-    const links = [
-      { to: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard, end: true },
-      { to: "/admin/prestataires", label: "Prestataires", icon: Users, match: "providers" },
-      { to: "/admin/prestataires/validation", label: "Validation", icon: ClipboardCheck, end: true },
-      { to: "/admin/missions", label: "Missions actives", icon: Navigation, match: "missions" },
-      { to: "/admin/clients", label: "Clients", icon: Users, match: "clients" },
-      { to: "/admin/commandes", label: "Commandes", icon: Package, match: "orders" },
-      { to: "/admin/demandes", label: "Demandes web", icon: Clock, end: true },
-      { to: "/admin/devis", label: "Devis", icon: CalendarDays, end: true },
-      { to: "/admin/paiements", label: "Paiements", icon: CreditCard, end: true },
-      { to: "/admin/versements", label: "Versements", icon: Wallet, end: true },
-      { to: "/admin/avis", label: "Avis", icon: Star, end: true },
-      { to: "/admin/tarifs", label: "Grille tarifaire", icon: Tags, end: true },
-      { to: "/admin/parametres", label: "Paramètres", icon: Settings, end: true },
-      { to: "/admin/rapports", label: "Rapports", icon: BarChart3, end: true },
-    ];
-    if (user.isSuperAdmin) links.push(...SUPER_ADMIN_NAV);
-    return links;
-  }
   if (user?.role === "prestataire") {
     return PRESTATAIRE_NAV;
   }
@@ -188,11 +145,34 @@ export default function DashboardLayout() {
   const isPrestataire = user?.role === "prestataire";
   const useProfileShell = isClient || isPrestataire;
 
-  if (user?.role === "admin") return <AdminShell links={links} />;
+  // Back-office : design de l'application mobile (barre latérale + en-têtes verts).
+  if (user?.role === "admin") {
+    return (
+      <AdminAppShell>
+        <Outlet />
+      </AdminAppShell>
+    );
+  }
+
+  const deskItems = links.map(({ to, label, icon, end }) => ({
+    href: to,
+    label,
+    icon,
+    exact: end,
+    section: isPrestataire ? "Espace prestataire" : "Espace client",
+  }));
 
   return (
-    <div className="min-h-dvh bg-paper-100">
-      <header className="sticky top-0 z-40 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:px-5 sm:pt-[calc(env(safe-area-inset-top)+0.75rem)]">
+    <div className="desk-theme min-h-dvh">
+      {/* Bureau : barre latérale flottante (thème de l'application) ; le bandeau reste sur mobile. */}
+      <DeskSidebar
+        items={deskItems}
+        user={{ fullName: user?.fullName, email: user?.email }}
+        onSignOut={logout}
+        homeHref={homeForRole(user?.role)}
+      />
+      <DeskFrame>
+      <header className="sticky top-0 z-40 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:px-5 sm:pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:hidden">
         <div className="glass-capsule mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-full pl-4 pr-2 sm:h-16 sm:pl-6">
           <Link to={homeForRole(user?.role)} className="flex items-center gap-2.5">
             <img src="/logo.png" alt="SaaCare" width={1400} height={322} className="h-8 w-auto sm:h-9" />
@@ -215,7 +195,7 @@ export default function DashboardLayout() {
       </header>
 
       {useProfileShell ? (
-        <div className="mx-auto max-w-6xl px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-8 lg:pb-8">
+        <div className="mx-auto max-w-6xl px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-8 lg:max-w-none lg:px-8 lg:pb-10 lg:pt-6 xl:px-10">
           {isClient ? <ClientProfileShell /> : <PrestataireProfileShell />}
           <main className="mt-6 min-w-0">
             {isPrestataire ? (
@@ -238,15 +218,16 @@ export default function DashboardLayout() {
           />
         </div>
       ) : (
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[220px_1fr]">
-          <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-            <SpaceNav links={links} className="lg:flex-col lg:overflow-visible" />
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:max-w-none lg:px-8 xl:px-10">
+          <aside className="min-w-0 lg:hidden">
+            <SpaceNav links={links} />
           </aside>
           <main className="min-w-0">
             <Outlet />
           </main>
         </div>
       )}
+      </DeskFrame>
     </div>
   );
 }

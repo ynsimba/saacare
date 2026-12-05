@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BellRing, ChevronRight, ExternalLink, HelpCircle, LogOut, ShieldCheck, Star, Volume2 } from "lucide-react";
+import Link from "next/link";
+import { BadgeCheck, BellRing, Check, ChevronRight, ClipboardList, Clock, ExternalLink, HelpCircle, Home, LogOut, MapPin, Phone, Send, Star, UserRound, Users, Volume2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Guard from "@/components/Guard";
-import { Alert, Button, Card, Content, Field, Hero, Stars } from "@/components/ui";
+import { Alert, Button, Content, Dot, Hero, KpiTile, PickerField, Reveal, SoftField, Stars } from "@/components/ui";
 import { api, SITE_URL } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
 import { useSession } from "@/lib/session";
-import { COMMUNES, initials } from "@/lib/format";
+import { COMMUNES, initials, timeAgo } from "@/lib/format";
 import { openExternal, success, tap } from "@/lib/native";
 import { PUSH_STATE, disablePush, enablePush, pushStatus, testPush } from "@/lib/push";
 import { playChime, setSoundEnabled, soundEnabled } from "@/lib/sound";
@@ -36,6 +37,184 @@ function Toggle({ on, onChange, label, disabled }) {
         }`}
       />
     </button>
+  );
+}
+
+/** Aide, conditions et déconnexion (sur bureau, la déconnexion est aussi dans la barre latérale). */
+function HelpLinks({ onLogout }) {
+  return (
+    <Reveal as="section" aria-label="Aide et compte">
+      <div className="divide-y divide-ink-900/[0.06] overflow-hidden rounded-[2rem] bg-white shadow-card lg:rounded-2xl">
+        {[
+          { label: "Centre d’aide", icon: HelpCircle, url: `${SITE_URL}/aide` },
+          { label: "Conditions d’utilisation", icon: ExternalLink, url: `${SITE_URL}/cgu` },
+        ].map(({ label, icon, url }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => {
+              tap();
+              openExternal(url);
+            }}
+            className="pressable flex w-full items-center gap-3 p-4 text-left"
+          >
+            <Dot icon={icon} size="size-10" tone="bg-leaf-100 text-brand-700" />
+            <span className="flex-1 font-semibold text-brand-900">{label}</span>
+            <ChevronRight className="size-5 text-ink-900/30" aria-hidden="true" />
+          </button>
+        ))}
+        <button type="button" onClick={onLogout} className="pressable flex w-full items-center gap-3 p-4 text-left">
+          <Dot icon={LogOut} size="size-10" tone="bg-coral-100 text-coral-800" />
+          <span className="flex-1 font-semibold text-coral-800">Se déconnecter</span>
+        </button>
+      </div>
+    </Reveal>
+  );
+}
+
+function SectionHead({ children }) {
+  return <h2 className="mb-3 px-1 text-[1.1rem] font-bold text-brand-900">{children}</h2>;
+}
+
+/** Carte d'identité : sombre, avec le métier, la vérification et la note. */
+function Identity({ user, pro, reviews, photo, clientStats }) {
+  const approved = user.providerStatus === "approved";
+  return (
+    <Reveal as="section" aria-label="Identité" className="hero-shell relative overflow-hidden rounded-[2rem] p-5 text-white">
+      <div className="flex items-center gap-4">
+        {photo ? (
+          <img src={photo} alt={`Photo de ${user.fullName}`} className="size-16 shrink-0 rounded-full object-cover ring-2 ring-leaf-400/70" />
+        ) : (
+          <span className="grid size-16 shrink-0 place-items-center rounded-full bg-white/15 text-[1.35rem] font-extrabold ring-2 ring-leaf-400/70" aria-hidden="true">
+            {initials(user.fullName)}
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-[1.2rem] font-bold leading-tight">{user.fullName}</p>
+          <p className="truncate text-[0.82rem] text-white/70">{user.email}</p>
+        </div>
+      </div>
+      {pro && (
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-white/15 pt-4">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-[0.8rem] font-semibold ring-1 ring-white/15">
+            {user.providerProfile?.metier || "Prestataire"}
+          </span>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8rem] font-semibold ${
+              approved ? "bg-leaf-500 text-white" : "bg-flame-500 text-white"
+            }`}
+          >
+            {approved ? <BadgeCheck className="size-4" aria-hidden="true" /> : <Clock className="size-4" aria-hidden="true" />}
+            {approved ? "Profil vérifié" : "En validation"}
+          </span>
+          {reviews?.count > 0 && reviews.average != null && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-[0.8rem] font-semibold ring-1 ring-white/15">
+              <Star className="size-4 fill-sun-400 text-sun-400" aria-hidden="true" />
+              {reviews.average.toFixed(1)} ({reviews.count} avis)
+            </span>
+          )}
+        </div>
+      )}
+      {user.role === "admin" && (
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-white/15 pt-4">
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8rem] font-semibold ${user.isSuperAdmin ? "bg-leaf-500 text-white" : "bg-white/12 ring-1 ring-white/15"}`}>
+            <BadgeCheck className="size-4" aria-hidden="true" />
+            {user.isSuperAdmin ? "Super-administrateur" : "Équipe SaaCare"}
+          </span>
+          {user.createdAt && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-[0.8rem] font-semibold ring-1 ring-white/15">
+              Depuis {new Date(user.createdAt).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
+            </span>
+          )}
+        </div>
+      )}
+      {clientStats && (
+        <>
+          <div className="mt-5 flex flex-wrap gap-2 border-t border-white/15 pt-4">
+            {user.commune && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-[0.8rem] font-semibold ring-1 ring-white/15">
+                <MapPin className="size-3.5" aria-hidden="true" />
+                {user.commune}
+              </span>
+            )}
+            {user.createdAt && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-[0.8rem] font-semibold ring-1 ring-white/15">
+                Client depuis {new Date(user.createdAt).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
+              </span>
+            )}
+            {user.emailVerified && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-leaf-500 px-3 py-1.5 text-[0.8rem] font-semibold">
+                <BadgeCheck className="size-4" aria-hidden="true" />
+                E-mail vérifié
+              </span>
+            )}
+          </div>
+          <ul className="mt-3 grid grid-cols-3 gap-2">
+            {[
+              { label: "En cours", value: clientStats.active },
+              { label: "Terminées", value: clientStats.done },
+              { label: "À noter", value: clientStats.toReview, hot: clientStats.toReview > 0 },
+            ].map((s) => (
+              <li key={s.label} className="min-w-0">
+                <KpiTile size="sm" tone={s.hot ? "alert" : "glass"} label={s.label} value={s.value ?? "…"} count href="/client/commandes/" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Reveal>
+  );
+}
+
+/** Avis clients : note moyenne, répartition, derniers commentaires. */
+function Reviews({ data }) {
+  const count = data.count || 0;
+  return (
+    <Reveal as="section" aria-label="Mes avis">
+      <SectionHead>Mes avis</SectionHead>
+      <div className="rounded-[2rem] bg-white p-5 shadow-card">
+        <div className="flex items-center gap-5">
+          <div className="shrink-0 text-center">
+            <p className="text-[2.6rem] font-extrabold leading-none tracking-tight text-brand-900 tabular-nums">{data.average != null ? data.average.toFixed(1) : "–"}</p>
+            <div className="mt-1.5">
+              <Stars value={Math.round(data.average || 0)} size="size-3.5" />
+            </div>
+            <p className="mt-1 text-[0.72rem] text-ink-600">{count} avis</p>
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            {(data.distribution || []).map((r) => (
+              <div key={r.star} className="flex items-center gap-2 text-[0.72rem]">
+                <span className="w-3 font-semibold text-ink-600">{r.star}</span>
+                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-900/[0.07]">
+                  <span className="block h-full rounded-full bg-sun-400" style={{ width: `${count ? (r.count / count) * 100 : 0}%` }} />
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+        {data.items?.length ? (
+          <ul className="mt-5 flex flex-col gap-3 border-t border-ink-900/[0.07] pt-4">
+            {data.items.slice(0, 5).map((r) => (
+              <li key={r.id} className="rounded-2xl bg-paper p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-leaf-100 text-[0.72rem] font-bold text-brand-700" aria-hidden="true">
+                      {initials(r.authorName || "")}
+                    </span>
+                    <span className="truncate text-[0.88rem] font-semibold text-brand-900">{r.authorName}</span>
+                  </span>
+                  <Stars value={r.rating} size="size-3.5" />
+                </div>
+                {r.body && <p className="mt-2 text-[0.86rem] leading-snug text-ink-900/75">{r.body}</p>}
+                {r.createdAt && <p className="mt-1.5 text-[0.7rem] text-ink-600">{timeAgo(r.createdAt)}</p>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-5 rounded-2xl bg-paper p-3.5 text-[0.86rem] text-ink-600">Pas encore d’avis : ils arrivent après vos premières missions.</p>
+        )}
+      </div>
+    </Reveal>
   );
 }
 
@@ -97,20 +276,20 @@ function NotificationSettings({ role }) {
         : blocked
           ? "Bloquées dans les réglages de l’appareil ou du navigateur : autorisez SaaCare pour les recevoir."
           : state.enabled
-            ? "Activées : missions, commandes et paiements arrivent instantanément, même app fermée."
+            ? role === "prestataire"
+              ? "Activées : les nouvelles missions arrivent instantanément, même app fermée."
+              : "Activées : commandes et paiements arrivent instantanément, même app fermée."
             : "Recevez vos alertes instantanément, même quand l’app est fermée.";
 
   return (
-    <section className="mt-6">
-      <h2 className="mb-3 text-lg font-extrabold">Notifications</h2>
-      <Card className="flex flex-col divide-y divide-ink-900/[0.06] !p-0">
+    <Reveal as="section" aria-label="Notifications">
+      <SectionHead>Notifications</SectionHead>
+      <div className="divide-y divide-ink-900/[0.06] overflow-hidden rounded-[2rem] bg-white shadow-card">
         <div className="flex items-center gap-3 p-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-leaf-100 text-brand-700">
-            <BellRing className="size-5" aria-hidden="true" />
-          </span>
+          <Dot icon={BellRing} size="size-11" tone={state?.enabled ? "hero-bg text-white" : "bg-leaf-100 text-brand-700"} />
           <div className="min-w-0 flex-1">
-            <p className="font-bold">Notifications push</p>
-            <p className="text-sm text-ink-600">{hint}</p>
+            <p className="font-semibold text-brand-900">Notifications push</p>
+            <p className="text-[0.8rem] leading-snug text-ink-600">{hint}</p>
           </div>
           <Toggle
             label="Notifications push"
@@ -120,12 +299,10 @@ function NotificationSettings({ role }) {
           />
         </div>
         <div className="flex items-center gap-3 p-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-leaf-100 text-brand-700">
-            <Volume2 className="size-5" aria-hidden="true" />
-          </span>
+          <Dot icon={Volume2} size="size-11" tone={sound ? "hero-bg text-white" : "bg-leaf-100 text-brand-700"} />
           <div className="min-w-0 flex-1">
-            <p className="font-bold">Son des alertes</p>
-            <p className="text-sm text-ink-600">Un carillon quand une alerte arrive, app ouverte.</p>
+            <p className="font-semibold text-brand-900">Son des alertes</p>
+            <p className="text-[0.8rem] leading-snug text-ink-600">Un carillon quand une alerte arrive, app ouverte.</p>
           </div>
           <Toggle
             label="Son des alertes"
@@ -137,17 +314,21 @@ function NotificationSettings({ role }) {
             }}
           />
         </div>
-      </Card>
-      {state?.enabled && (
-        <Button variant="ghost" className="mt-2" onClick={test} loading={busy}>
-          Envoyer une notification d’essai
-        </Button>
-      )}
-      <div className="mt-2 flex flex-col gap-2">
-        <Alert tone="info">{msg.ok}</Alert>
-        <Alert>{msg.error}</Alert>
+        {state?.enabled && (
+          <button type="button" onClick={test} disabled={busy} className="pressable flex w-full items-center gap-3 p-4 text-left disabled:opacity-50">
+            <Dot icon={Send} size="size-11" tone="bg-leaf-100 text-brand-700" />
+            <span className="flex-1 font-semibold text-brand-700">Envoyer une notification d’essai</span>
+            <ChevronRight className="size-5 text-ink-900/30" aria-hidden="true" />
+          </button>
+        )}
       </div>
-    </section>
+      {(msg.ok || msg.error) && (
+        <div className="mt-2 flex flex-col gap-2">
+          <Alert tone="info">{msg.ok}</Alert>
+          <Alert>{msg.error}</Alert>
+        </div>
+      )}
+    </Reveal>
   );
 }
 
@@ -156,6 +337,20 @@ function Profile() {
   const router = useRouter();
   const pro = user.role === "prestataire";
   const reviews = useLoad(() => (pro ? api.proReviews() : Promise.resolve(null)), [pro]);
+  const photo = useLoad(() => (pro ? api.proPhoto().catch(() => null) : Promise.resolve(null)), [pro]);
+  // Client : petit bilan de ses commandes dans la carte d'identité.
+  const isClient = user.role === "client";
+  const orders = useLoad(
+    () =>
+      isClient
+        ? Promise.all([api.clientOrders("active"), api.clientOrders("history")]).then(([a, h]) => ({
+            active: (a.items || []).length,
+            done: (h.items || []).filter((o) => o.status === "terminee").length,
+            toReview: (h.items || []).filter((o) => o.canReview).length,
+          }))
+        : Promise.resolve(null),
+    [isClient],
+  );
   const [form, setForm] = useState({ fullName: user.fullName || "", phone: user.phone || "", commune: user.commune || "Gombe", address: user.address || "" });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState({ ok: "", error: "" });
@@ -184,85 +379,63 @@ function Profile() {
   return (
     <>
       <Hero title="Profil" subtitle={user.role === "admin" ? "Administration SaaCare" : pro ? "Espace prestataire" : "Espace client"} />
-      <Content className="lg:max-w-3xl">
-        <Card className="flex items-center gap-4">
-          <span className="grid size-16 place-items-center rounded-full border-2 border-leaf-500/70 bg-brand-950 text-xl font-extrabold text-white">{initials(user.fullName)}</span>
-          <div className="min-w-0">
-            <p className="truncate text-lg font-extrabold">{user.fullName}</p>
-            <p className="truncate text-sm text-ink-900/55">{user.email}</p>
-            {pro && (
-              <p className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-teal-700">
-                <ShieldCheck className="size-3.5" aria-hidden="true" /> {user.providerProfile?.metier || "Prestataire"} · {user.providerStatus === "approved" ? "Vérifié" : "En validation"}
-              </p>
-            )}
-          </div>
-        </Card>
-
-        {pro && reviews.data && (
-          <section className="mt-6">
-            <h2 className="mb-3 flex items-center gap-2 text-lg font-extrabold">
-              <Star className="size-5 fill-sun-400 text-sun-400" aria-hidden="true" /> Mes avis
-            </h2>
-            <Card>
-              <div className="flex items-center gap-4">
-                <p className="text-4xl font-extrabold">{reviews.data.average != null ? reviews.data.average.toFixed(1) : "—"}</p>
-                <div className="flex-1">
-                  {(reviews.data.distribution || []).map((r) => (
-                    <div key={r.star} className="flex items-center gap-2 text-xs">
-                      <span className="w-3 font-bold">{r.star}</span>
-                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-900/8">
-                        <span className="block h-full rounded-full bg-sun-400" style={{ width: `${reviews.data.count ? (r.count / reviews.data.count) * 100 : 0}%` }} />
-                      </span>
-                    </div>
+      <Content>
+        {/* Mobile : une colonne (ordre fixé par order-*). Bureau : identité à gauche, réglages à droite. */}
+        <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] lg:items-start lg:gap-8">
+          <div className="contents lg:sticky lg:top-8 lg:flex lg:flex-col lg:gap-6">
+            <div className="order-1 lg:order-none">
+              <Identity user={user} pro={pro} reviews={reviews.data} photo={photo.data?.photo} clientStats={isClient ? orders.data || {} : null} />
+            </div>
+            {user.role === "admin" && (
+              <section aria-label="Raccourcis" className="order-2 lg:order-none">
+                <SectionHead>Raccourcis</SectionHead>
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    { href: "/admin/commandes/", label: "Commandes", icon: ClipboardList },
+                    { href: "/admin/prestataires/", label: "Prestataires", icon: BadgeCheck },
+                    { href: "/admin/versements/", label: "Versements", icon: Wallet },
+                    ...(user.isSuperAdmin ? [{ href: "/admin/utilisateurs/", label: "Utilisateurs", icon: Users }] : [{ href: "/admin/avis/", label: "Avis clients", icon: Star }]),
+                  ].map(({ href, label, icon }) => (
+                    <Link key={href} href={href} onClick={() => tap()} className="pressable flex items-center gap-2.5 rounded-[1.4rem] bg-white p-3.5 shadow-card lg:rounded-2xl">
+                      <Dot icon={icon} size="size-9" tone="bg-leaf-100 text-brand-700" />
+                      <span className="text-[0.88rem] font-semibold text-brand-900">{label}</span>
+                    </Link>
                   ))}
                 </div>
-              </div>
-              <ul className="mt-4 flex flex-col gap-3">
-                {(reviews.data.items || []).slice(0, 5).map((r) => (
-                  <li key={r.id} className="border-t border-ink-900/8 pt-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold">{r.authorName}</span>
-                      <Stars value={r.rating} size="size-3.5" />
-                    </div>
-                    {r.body && <p className="mt-1 text-sm text-ink-900/65">{r.body}</p>}
-                  </li>
-                ))}
-                {!reviews.data.items?.length && <li className="text-sm text-ink-900/55">Pas encore d’avis : ils arrivent après vos premières missions.</li>}
-              </ul>
-            </Card>
-          </section>
-        )}
+              </section>
+            )}
+            <div className="order-6 lg:order-none">
+              <HelpLinks onLogout={logout} />
+            </div>
+          </div>
 
-        <NotificationSettings role={user.role} />
+          <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">
+          <div className="order-3 lg:order-none">
+            <NotificationSettings role={user.role} />
+          </div>
 
-        <section className="mt-6 flex flex-col gap-4">
-          <h2 className="text-lg font-extrabold">Mes informations</h2>
-          <Field label="Nom complet" value={form.fullName} onChange={set("fullName")} />
-          <Field label="Téléphone" type="tel" value={form.phone} onChange={set("phone")} />
-          <Field label="Commune" as="select" value={form.commune} onChange={set("commune")} options={COMMUNES.map((c) => ({ value: c, label: c }))} />
-          {!pro && <Field label="Adresse" value={form.address} onChange={set("address")} />}
-          <Alert tone="info">{msg.ok}</Alert>
-          <Alert>{msg.error}</Alert>
-          <Button variant="soft" onClick={save} loading={saving}>
-            Enregistrer
-          </Button>
-        </section>
+          <Reveal as="section" aria-label="Mes informations" className="order-4 lg:order-none">
+            <SectionHead>Mes informations</SectionHead>
+            <div className="flex flex-col gap-3">
+              <SoftField label="Nom complet" icon={UserRound} autoComplete="name" value={form.fullName} onChange={set("fullName")} />
+              <SoftField label="Téléphone" icon={Phone} type="tel" autoComplete="tel" value={form.phone} onChange={set("phone")} />
+              <PickerField label="Commune" title="Votre commune" searchPlaceholder="Rechercher une commune" icon={MapPin} value={form.commune} onChange={set("commune")} options={COMMUNES.map((c) => ({ value: c, label: c }))} />
+              {!pro && <SoftField label="Adresse" icon={Home} autoComplete="street-address" value={form.address} onChange={set("address")} />}
+              <Alert tone="info">{msg.ok}</Alert>
+              <Alert>{msg.error}</Alert>
+              <Button variant="solid" onClick={save} loading={saving} icon={Check} iconAnim="icon-draw">
+                Enregistrer
+              </Button>
+            </div>
+          </Reveal>
 
-        <section className="mt-6 flex flex-col gap-2">
-          {[
-            { label: "Centre d’aide", icon: HelpCircle, url: `${SITE_URL}/aide` },
-            { label: "Conditions d’utilisation", icon: ExternalLink, url: `${SITE_URL}/cgu` },
-          ].map(({ label, icon: Icon, url }) => (
-            <Card key={label} onClick={() => openExternal(url)} className="flex items-center gap-3">
-              <Icon className="size-5 text-ink-900/50" aria-hidden="true" />
-              <span className="flex-1 font-semibold">{label}</span>
-              <ChevronRight className="size-4 text-ink-900/30" aria-hidden="true" />
-            </Card>
-          ))}
-          <Button variant="danger" className="mt-3 lg:hidden" onClick={logout}>
-            <LogOut className="size-4" aria-hidden="true" /> Se déconnecter
-          </Button>
-        </section>
+          {pro && reviews.data && (
+            <div className="order-5 lg:order-none">
+              <Reviews data={reviews.data} />
+            </div>
+          )}
+          </div>
+        </div>
       </Content>
     </>
   );

@@ -7,7 +7,7 @@ export const metadata = {
   applicationName: "SaaCare",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icone-192.png", apple: "/icone-512.png" },
-  appleWebApp: { capable: true, title: "SaaCare", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "SaaCare", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
 
@@ -16,7 +16,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#063b2e",
+  themeColor: "#f7f9f6",
 };
 
 export default function RootLayout({ children }) {
