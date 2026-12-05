@@ -76,3 +76,10 @@ Sur VPS : `PORT=3000 node web/server.js` derrière Nginx, ou
 
 Construisez l’app avec `NEXT_PUBLIC_API_BASE=https://www.saacare.com`
 (voir `mobile/README.md`).
+
+- App web (PWA) : `rsync -az --delete --exclude .htaccess --exclude telechargement mobile/out/ <ssh>:domains/saacare.com/public_html/m/`.
+- APK Android signé (`gradlew assembleRelease`, clé dans `~/.saacare/android/`) :
+  copiez `mobile/android/app/build/outputs/apk/release/app-release.apk` vers
+  `public_html/m/telechargement/saacare.apk` → https://m.saacare.com/telechargement/saacare.apk
+  (lien « Télécharger version Android » du pied de page). Il n’est pas dans le zip du site (limite de 10 Mo).
+- Après chaque mise en ligne : hPanel › CDN › « Vider le cache » pour saacare.com et m.saacare.com.

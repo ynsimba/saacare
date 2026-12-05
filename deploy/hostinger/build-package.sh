@@ -41,20 +41,9 @@ echo "==> Préparation du serveur autonome"
 rm -rf "$S/public" "$S/.next/static"
 cp -R "$APP/public" "$S/public"
 rm -f "$S"/public/hero*.png              # les pages utilisent les versions .jpg
-# APK Android téléchargeable depuis le pied de page du site (/telechargement/saacare.apk).
-# Version signée de publication (gradlew assembleRelease) ; à défaut, l'APK de test.
-APK="$ROOT/mobile/android/app/build/outputs/apk/release/app-release.apk"
-if [ ! -f "$APK" ]; then
-  APK="$ROOT/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
-  [ -f "$APK" ] && echo "    ATTENTION : APK de test (debug) utilisé, pas la version signée."
-fi
-if [ -f "$APK" ]; then
-  mkdir -p "$S/public/telechargement"
-  cp "$APK" "$S/public/telechargement/saacare.apk"
-  echo "    APK ajouté : public/telechargement/saacare.apk"
-else
-  echo "    (aucun APK compilé : le lien de téléchargement du pied de page sera vide)"
-fi
+# L'APK Android n'est pas dans ce paquet (limite de 10 Mo) : il est publié avec l'app web,
+# sur m.saacare.com/telechargement/saacare.apk (voir README, « Application mobile »).
+rm -rf "$S/public/telechargement"
 cp -R "$APP/.next/static" "$S/.next/static"
 rm -rf "$S/node_modules/sharp" "$S/node_modules/@img"   # images non optimisées (images.unoptimized)
 find "$S" \( -name '*.map' -o -name '*.d.ts' -o -name '*.md' \) -type f -delete
